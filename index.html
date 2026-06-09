@@ -1,0 +1,3789 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Excel聊天记录解析与展示</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #4F46E5;
+            --primary-hover: #4338CA;
+            --buyer-bg: #3B82F6;
+            --buyer-bg-light: #EFF6FF;
+            --seller-bg: #10B981;
+            --seller-bg-light: #ECFDF5;
+            --bg-main: #F9FAFB;
+            --bg-card: #FFFFFF;
+            --text-primary: #1F2937;
+            --text-secondary: #6B7280;
+            --border: #E5E7EB;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        
+        body {
+            font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            min-height: 100vh;
+        }
+        
+        .app {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 24px;
+            min-height: 100vh;
+        }
+        
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+        
+        /* Upload Zone */
+        .upload-zone {
+            background: var(--bg-card);
+            border: 2px dashed var(--border);
+            border-radius: 16px;
+            padding: 48px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 32px;
+        }
+        
+        .upload-zone:hover {
+            border-color: var(--primary);
+            background: #F5F3FF;
+        }
+        
+        .upload-zone.dragover {
+            border-color: var(--primary);
+            background: #EEF2FF;
+            transform: scale(1.01);
+        }
+        
+        .upload-icon {
+            width: 64px;
+            height: 64px;
+            margin: 0 auto 16px;
+            background: linear-gradient(135deg, var(--primary) 0%, #818CF8 100%);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .upload-icon svg {
+            width: 32px;
+            height: 32px;
+            color: white;
+        }
+        
+        .upload-zone h3 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .upload-zone p {
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+        
+        .upload-zone .hint {
+            margin-top: 12px;
+            font-size: 12px;
+            color: #9CA3AF;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        /* Loading */
+        .loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 48px;
+            background: var(--bg-card);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+        }
+        
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 4px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 16px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Main Layout */
+        .main-layout {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 24px;
+            height: calc(100vh - 180px);
+            min-height: 500px;
+        }
+        
+        /* Conversation List */
+        .conversation-list {
+            background: var(--bg-card);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-width: 0;
+        }
+        
+        .conversation-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
+            flex-shrink: 0;
+        }
+        
+        .conversation-header-top {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        
+        .conversation-header h2 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .conversation-header span {
+            background: var(--primary);
+            color: white;
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 12px;
+        }
+        
+        .conversation-search {
+            position: relative;
+        }
+        
+        .conversation-search input {
+            width: 100%;
+            padding: 10px 12px 10px 36px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 13px;
+            font-family: inherit;
+            background: white;
+            transition: all 0.2s ease;
+        }
+        
+        .conversation-search input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+        }
+        
+        .conversation-search svg {
+            position: absolute;
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 16px;
+            height: 16px;
+            color: var(--text-secondary);
+        }
+        
+        .conversation-sort {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        
+        .conversation-sort .sort-label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+        
+        .conversation-sort .sort-select {
+            flex: 1;
+            padding: 6px 8px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 12px;
+            font-family: inherit;
+            background: white;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .conversation-sort .sort-select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        .meta-sep {
+            color: var(--text-tertiary);
+            margin: 0 2px;
+        }
+        
+        .conversation-items {
+            flex: 1;
+            overflow-y: auto;
+        }
+        
+        .conversation-item {
+            padding: 14px 20px;
+            border-bottom: 1px solid var(--border);
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-left: 3px solid transparent;
+        }
+        
+        .conversation-item:hover {
+            background: #F5F3FF;
+        }
+        
+        .conversation-item.active {
+            background: #EEF2FF;
+            border-left-color: var(--primary);
+        }
+        
+        .conversation-item-id {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-primary);
+            word-break: break-all;
+            margin-bottom: 4px;
+        }
+        
+        .conversation-item-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        /* Chat Panel */
+        .chat-panel {
+            background: var(--bg-card);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-width: 0;
+            flex: 1;
+        }
+        
+        .chat-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+        
+        .chat-header-icon {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, var(--primary) 0%, #818CF8 100%);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .chat-header-icon svg {
+            width: 20px;
+            height: 20px;
+            color: white;
+        }
+        
+        .chat-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        
+        .chat-header p {
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            background: #FAFAFA;
+        }
+        
+        .chat-empty {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            background: #FAFAFA;
+        }
+        
+        .chat-empty svg {
+            width: 80px;
+            height: 80px;
+            margin-bottom: 16px;
+            opacity: 0.3;
+        }
+        
+        /* Message Bubble */
+        .message {
+            display: flex;
+            flex-direction: column;
+            max-width: 80%;
+            margin-bottom: 12px;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .message.buyer {
+            align-self: flex-start;
+            padding-left: 8px;
+            border-left: 3px solid var(--buyer-bg);
+        }
+        
+        .message.seller {
+            align-self: flex-end;
+            padding-right: 8px;
+            border-right: 3px solid var(--seller-bg);
+        }
+        
+        .message-bubble {
+            padding: 14px 18px;
+            border-radius: 18px;
+            font-size: 14px;
+            line-height: 1.6;
+            word-wrap: break-word;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+        
+        .message.buyer .message-bubble {
+            background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+            color: white;
+            border-bottom-left-radius: 4px;
+        }
+        
+        .message.seller .message-bubble {
+            background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        
+        .message-time {
+            font-size: 11px;
+            color: #9CA3AF;
+            margin-top: 4px;
+            padding: 0 8px;
+        }
+        
+        .message.buyer .message-time {
+            text-align: left;
+        }
+        
+        .message.seller .message-time {
+            text-align: right;
+        }
+        
+        .message-role {
+            font-size: 11px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .message.buyer .message-role {
+            color: #3B82F6;
+        }
+        
+        .message.seller .message-role {
+            color: #10B981;
+        }
+        
+        .message-intent {
+            font-size: 11px;
+            color: #6366F1;
+            margin-top: 6px;
+            padding: 4px 10px;
+            background: #EEF2FF;
+            border-radius: 6px;
+            display: inline-block;
+            align-self: flex-start;
+        }
+        
+        .message.buyer .message-intent {
+            text-align: left;
+        }
+        
+        .message.seller .message-intent {
+            align-self: flex-end;
+            background: #D1FAE5;
+            color: #059669;
+        }
+        
+        .message-intent-tag {
+            font-weight: 500;
+        }
+        
+        .message-intent-tag.editable,
+        .group-divider-intent.editable {
+            cursor: pointer;
+            padding: 2px 8px;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+        }
+        
+        .message-intent-tag.editable:hover,
+        .group-divider-intent.editable:hover {
+            background: #C7D2FE;
+        }
+        
+        .intent-edit-input {
+            font-size: 11px;
+            padding: 4px 8px;
+            border: 2px solid #818CF8;
+            border-radius: 6px;
+            outline: none;
+            width: 280px;
+            font-family: inherit;
+            background: #FFFFFF;
+        }
+        
+        .intent-edit-input.group-edit {
+            font-size: 13px;
+            font-weight: 600;
+            width: 320px;
+        }
+        
+        /* Analysis Panel */
+        .analysis-trigger {
+            position: fixed;
+            bottom: 24px;
+            right: 90px;
+            background: linear-gradient(135deg, #059669 0%, #10B981 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 56px;
+            height: 56px;
+            cursor: pointer;
+            box-shadow: var(--shadow-lg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            z-index: 100;
+        }
+        
+        .analysis-trigger:hover {
+            transform: scale(1.1);
+            box-shadow: 0 12px 20px -3px rgba(5, 150, 105, 0.4);
+        }
+        
+        .analysis-trigger svg {
+            width: 24px;
+            height: 24px;
+        }
+        
+        .analysis-panel {
+            position: fixed;
+            top: 0;
+            right: -500px;
+            width: 480px;
+            height: 100vh;
+            background: var(--bg-card);
+            box-shadow: -4px 0 20px rgba(0, 0, 0, 0.15);
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            transition: right 0.3s ease;
+        }
+        
+        .analysis-panel.open {
+            right: 0;
+        }
+        
+        .analysis-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vh;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.3);
+            z-index: 199;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .analysis-overlay.open {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .analysis-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        
+        .analysis-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .analysis-close {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+        }
+        
+        .analysis-close:hover {
+            background: var(--border);
+            color: var(--text-primary);
+        }
+        
+        .analysis-close svg {
+            width: 20px;
+            height: 20px;
+        }
+        
+        .analysis-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+        
+        .analysis-section {
+            margin-bottom: 24px;
+        }
+        
+        .analysis-section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .analysis-stats {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+        
+        .analysis-stat-card {
+            background: #F9FAFB;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+        }
+        
+        .analysis-stat-card .label {
+            font-size: 12px;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+        
+        .analysis-stat-card .value {
+            font-size: 24px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        
+        .analysis-intent-list {
+            background: #F9FAFB;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .analysis-intent-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .analysis-intent-item:last-child {
+            border-bottom: none;
+        }
+        
+        .analysis-intent-item .name {
+            font-size: 13px;
+            color: var(--text-primary);
+        }
+        
+        .analysis-intent-item .count {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--primary);
+            background: #EEF2FF;
+            padding: 2px 10px;
+            border-radius: 10px;
+        }
+        
+        .analysis-downloads {
+            display: flex;
+            gap: 12px;
+        }
+        
+        .analysis-download-btn {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            color: var(--text-primary);
+        }
+        
+        .analysis-download-btn:hover {
+            border-color: var(--primary);
+            background: #F5F3FF;
+            color: var(--primary);
+        }
+        
+        .analysis-download-btn svg {
+            width: 18px;
+            height: 18px;
+        }
+        
+        .analysis-empty {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-secondary);
+        }
+        
+        .analysis-empty svg {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 16px;
+            opacity: 0.3;
+        }
+        
+        /* 对话组分割线样式 */
+        .intent-group {
+            margin-bottom: 16px;
+            border-radius: 12px;
+            overflow: hidden;
+            background: linear-gradient(180deg, #F8FAFC 0%, #FFFFFF 100%);
+            border: 1px solid #E5E7EB;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+            flex-shrink: 0;
+        }
+        
+        .group-divider {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            background: linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%);
+            border-bottom: 1px solid #C7D2FE;
+        }
+        
+        .group-divider-number {
+            font-size: 11px;
+            font-weight: 700;
+            color: #4F46E5;
+            background: #FFFFFF;
+            padding: 3px 10px;
+            border-radius: 12px;
+            border: 1px solid #C7D2FE;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+        
+        .group-divider-intent {
+            font-size: 13px;
+            font-weight: 600;
+            color: #3730A3;
+            letter-spacing: 0.3px;
+        }
+        
+        .group-messages {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .analysis-example-section {
+            background: #F9FAFB;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 16px;
+        }
+        
+        .analysis-example-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
+        .analysis-example-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .analysis-example-title svg {
+            width: 16px;
+            height: 16px;
+            color: var(--primary);
+        }
+        
+        .analysis-example-upload {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .analysis-example-btn {
+            padding: 6px 12px;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            color: var(--text-primary);
+        }
+        
+        .analysis-example-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        
+        .analysis-example-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+        .analysis-example-btn svg {
+            width: 14px;
+            height: 14px;
+        }
+        
+        .analysis-example-status {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 8px;
+        }
+        
+        .analysis-example-status.active {
+            color: var(--primary);
+        }
+        
+        .analysis-example-rules {
+            margin-top: 10px;
+            max-height: 150px;
+            overflow-y: auto;
+            font-size: 11px;
+        }
+        
+        .analysis-example-rule {
+            display: flex;
+            gap: 8px;
+            padding: 4px 0;
+            border-bottom: 1px solid var(--border);
+        }
+        
+        .analysis-example-rule:last-child {
+            border-bottom: none;
+        }
+        
+        .analysis-example-rule-name {
+            font-weight: 500;
+            color: var(--primary);
+            min-width: 70px;
+        }
+        
+        .analysis-example-rule-keywords {
+            color: var(--text-secondary);
+            flex: 1;
+            word-break: break-all;
+        }
+        
+        /* 树形分类样式 */
+        .analysis-rule-tree {
+            margin-bottom: 12px;
+        }
+        
+        .analysis-rule-level1 {
+            font-weight: 600;
+            color: var(--primary);
+            font-size: 13px;
+            padding: 6px 0;
+            border-bottom: 2px solid var(--primary);
+            margin-bottom: 8px;
+        }
+        
+        .analysis-rule-level2 {
+            margin-left: 12px;
+            margin-bottom: 8px;
+            padding-left: 8px;
+            border-left: 2px solid #E5E7EB;
+        }
+        
+        .analysis-rule-l2-label {
+            font-weight: 500;
+            color: #4B5563;
+            font-size: 12px;
+            display: block;
+            padding: 4px 0;
+        }
+        
+        .analysis-rule-level3 {
+            margin-left: 16px;
+            padding: 3px 0;
+            display: flex;
+            gap: 8px;
+            font-size: 11px;
+        }
+        
+        .analysis-rule-l3-name {
+            color: #6B7280;
+            min-width: 80px;
+        }
+        
+        .analysis-rule-keywords {
+            color: var(--text-secondary);
+            flex: 1;
+            word-break: break-all;
+        }
+        
+        .analysis-rule-simple {
+            padding: 4px 0;
+            font-size: 12px;
+            display: flex;
+            gap: 8px;
+        }
+        
+        .analysis-rule-name {
+            font-weight: 500;
+            color: var(--primary);
+            min-width: 80px;
+        }
+        
+        /* Error Message */
+        .error-message {
+            background: #FEF2F2;
+            border: 1px solid #FECACA;
+            color: #B91C1C;
+            padding: 16px 20px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .error-message svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+        
+        /* History Panel */
+        .history-trigger {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: linear-gradient(135deg, var(--primary) 0%, #818CF8 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 56px;
+            height: 56px;
+            cursor: pointer;
+            box-shadow: var(--shadow-lg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            z-index: 100;
+        }
+        
+        .history-trigger:hover {
+            transform: scale(1.1);
+            box-shadow: 0 12px 20px -3px rgba(79, 70, 229, 0.4);
+        }
+        
+        .history-trigger svg {
+            width: 24px;
+            height: 24px;
+        }
+        
+        .history-trigger .badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: #EF4444;
+            color: white;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 6px;
+            border-radius: 10px;
+            min-width: 18px;
+            text-align: center;
+        }
+        
+        /* 测试按钮 */
+        .test-trigger {
+            position: fixed;
+            bottom: 80px;
+            right: 24px;
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, #10B981, #059669);
+            border: none;
+            border-radius: 50%;
+            color: white;
+            cursor: pointer;
+            box-shadow: 0 8px 16px -3px rgba(16, 185, 129, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            z-index: 100;
+        }
+        
+        .test-trigger:hover {
+            transform: scale(1.1);
+            box-shadow: 0 12px 20px -3px rgba(16, 185, 129, 0.4);
+        }
+        
+        .test-trigger svg {
+            width: 24px;
+            height: 24px;
+        }
+        
+        .history-panel {
+            position: fixed;
+            top: 0;
+            right: -380px;
+            width: 360px;
+            height: 100vh;
+            background: var(--bg-card);
+            box-shadow: -4px 0 20px rgba(0, 0, 0, 0.15);
+            z-index: 200;
+            display: flex;
+            flex-direction: column;
+            transition: right 0.3s ease;
+        }
+        
+        .history-panel.open {
+            right: 0;
+        }
+        
+        .history-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vh;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.3);
+            z-index: 199;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .history-overlay.open {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .history-header {
+            padding: 20px;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, #F9FAFB 0%, #F3F4F6 100%);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        
+        .history-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .history-close {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+        }
+        
+        .history-close:hover {
+            background: var(--border);
+            color: var(--text-primary);
+        }
+        
+        .history-close svg {
+            width: 20px;
+            height: 20px;
+        }
+        
+        .history-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+        
+        .history-empty {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-secondary);
+        }
+        
+        .history-empty svg {
+            width: 64px;
+            height: 64px;
+            margin-bottom: 16px;
+            opacity: 0.3;
+        }
+        
+        .history-item {
+            background: #F9FAFB;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .history-item:hover {
+            border-color: var(--primary);
+            background: #F5F3FF;
+        }
+        
+        .history-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 8px;
+        }
+        
+        .history-item-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+            word-break: break-all;
+            flex: 1;
+        }
+        
+        .history-item-delete {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 6px;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            margin-left: 8px;
+        }
+        
+        .history-item-delete:hover {
+            background: #FEE2E2;
+            color: #DC2626;
+        }
+        
+        .history-item-delete svg {
+            width: 16px;
+            height: 16px;
+        }
+        
+        .history-item-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            gap: 12px;
+        }
+        
+        .history-actions {
+            padding: 16px;
+            border-top: 1px solid var(--border);
+            background: #F9FAFB;
+            flex-shrink: 0;
+        }
+        
+        .history-upload-btn {
+            width: 100%;
+            padding: 12px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        
+        .history-upload-btn:hover {
+            background: var(--primary-hover);
+        }
+        
+        .history-upload-btn svg {
+            width: 18px;
+            height: 18px;
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .app {
+                padding: 16px;
+            }
+            
+            .main-layout {
+                grid-template-columns: 1fr;
+            }
+            
+            .upload-zone {
+                padding: 32px 16px;
+            }
+            
+            .message {
+                max-width: 85%;
+            }
+            
+            .history-panel {
+                width: 100%;
+                right: -100%;
+            }
+            
+            .history-trigger {
+                bottom: 80px;
+                right: 16px;
+                width: 48px;
+                height: 48px;
+            }
+            
+            .analysis-panel {
+                width: 100%;
+                right: -100%;
+            }
+            
+            .analysis-trigger {
+                bottom: 16px;
+                right: 80px;
+                width: 48px;
+                height: 48px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useRef, useCallback, useEffect, useMemo } = React;
+        
+        // Icons
+        const UploadIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17,8 12,3 7,8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+        );
+        
+        const MessageIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+        );
+        
+        const ChatEmptyIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                <line x1="9" y1="9" x2="15" y2="9"/>
+                <line x1="9" y1="13" x2="13" y2="13"/>
+            </svg>
+        );
+        
+        const ErrorIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="15" y1="9" x2="9" y2="15"/>
+                <line x1="9" y1="9" x2="15" y2="15"/>
+            </svg>
+        );
+        
+        const SearchIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+        );
+        
+        const HistoryIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <polyline points="12,6 12,12 16,14"/>
+            </svg>
+        );
+        
+        const TrashIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="3,6 5,6 21,6"/>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                <line x1="10" y1="11" x2="10" y2="17"/>
+                <line x1="14" y1="11" x2="14" y2="17"/>
+            </svg>
+        );
+        
+        const CloseIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+        );
+        
+        const FolderIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+        );
+        
+        const ChartIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="20" x2="18" y2="10"/>
+                <line x1="12" y1="20" x2="12" y2="4"/>
+                <line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+        );
+        
+        const DownloadIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7,10 12,15 17,10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+        );
+        
+        const FileIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14,2 14,8 20,8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <polyline points="10,9 9,9 8,9"/>
+            </svg>
+        );
+        
+        const TemplateIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                <line x1="3" y1="9" x2="21" y2="9"/>
+                <line x1="9" y1="21" x2="9" y2="9"/>
+            </svg>
+        );
+        
+        // Header Component
+        const Header = () => (
+            <header className="header">
+                <h1>Excel聊天记录解析与展示</h1>
+                <p>上传包含买卖家对话的Excel文件，以聊天气泡形式直观展示会话内容</p>
+            </header>
+        );
+        
+        // Upload Zone Component
+        const UploadZone = ({ onFileSelect, isLoading }) => {
+            const [isDragover, setIsDragover] = useState(false);
+            const fileInputRef = useRef(null);
+            
+            const handleDragOver = useCallback((e) => {
+                e.preventDefault();
+                setIsDragover(true);
+            }, []);
+            
+            const handleDragLeave = useCallback((e) => {
+                e.preventDefault();
+                setIsDragover(false);
+            }, []);
+            
+            const handleDrop = useCallback((e) => {
+                e.preventDefault();
+                setIsDragover(false);
+                const file = e.dataTransfer.files[0];
+                if (file) {
+                    onFileSelect(file);
+                }
+            }, [onFileSelect]);
+            
+            const handleClick = () => {
+                fileInputRef.current?.click();
+            };
+            
+            const handleFileChange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    onFileSelect(file);
+                }
+            };
+            
+            if (isLoading) {
+                return (
+                    <div className="loading">
+                        <div className="spinner"></div>
+                        <p>正在解析Excel文件...</p>
+                    </div>
+                );
+            }
+            
+            return (
+                <div 
+                    className={`upload-zone ${isDragover ? 'dragover' : ''}`}
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onClick={handleClick}
+                >
+                    <input 
+                        type="file" 
+                        className="file-input"
+                        ref={fileInputRef}
+                        accept=".xlsx,.xls"
+                        onChange={handleFileChange}
+                    />
+                    <div className="upload-icon">
+                        <UploadIcon />
+                    </div>
+                    <h3>点击或拖拽上传Excel文件</h3>
+                    <p>支持 .xlsx 和 .xls 格式</p>
+                    <p className="hint">Excel需包含：会话ID、角色（buyer/seller）、时间、内容 等列</p>
+                </div>
+            );
+        };
+        
+        // Conversation List Component
+        const ConversationList = ({ conversations, selectedId, onSelect }) => {
+            const [searchTerm, setSearchTerm] = useState('');
+            const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
+            const [sortBy, setSortBy] = useState('id'); // 'id' | 'messages' | 'groups'
+
+            // 防抖：searchTerm 变化后 200ms 再更新 debouncedSearchTerm
+            React.useEffect(() => {
+                const timer = setTimeout(() => setDebouncedSearchTerm(searchTerm), 200);
+                return () => clearTimeout(timer);
+            }, [searchTerm]);
+            
+            // 缓存每个会话的意图组数（避免每次渲染都重新分析）
+            const groupCountCache = useMemo(() => {
+                const cache = {};
+                conversations.forEach(conv => {
+                    try {
+                        cache[conv.sessionId] = groupMessagesByIntent(conv.messages || []).length;
+                    } catch (e) {
+                        cache[conv.sessionId] = 0;
+                    }
+                });
+                return cache;
+            }, [conversations]);
+            
+            const getGroupCount = (conv) => groupCountCache[conv.sessionId] || 0;
+            
+            // 筛选
+            let filteredConversations = conversations.filter(conv =>
+                String(conv.sessionId).toLowerCase().includes(debouncedSearchTerm.toLowerCase())
+            );
+            
+            // 排序
+            filteredConversations = [...filteredConversations].sort((a, b) => {
+                switch (sortBy) {
+                    case 'messages':
+                        return (b.messages?.length || 0) - (a.messages?.length || 0);
+                    case 'groups':
+                        return getGroupCount(b) - getGroupCount(a);
+                    case 'id':
+                    default:
+                        return String(a.sessionId).localeCompare(String(b.sessionId), undefined, { numeric: true });
+                }
+            });
+            
+            return (
+                <div className="conversation-list">
+                    <div className="conversation-header">
+                        <div className="conversation-header-top">
+                            <h2>会话列表</h2>
+                            <span>{filteredConversations.length}</span>
+                        </div>
+                        <div className="conversation-search">
+                            <SearchIcon />
+                            <input 
+                                type="text" 
+                                placeholder="搜索会话ID..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                            />
+                        </div>
+                        <div className="conversation-sort">
+                            <span className="sort-label">排序：</span>
+                            <select 
+                                value={sortBy} 
+                                onChange={(e) => setSortBy(e.target.value)}
+                                className="sort-select"
+                            >
+                                <option value="id">会话ID</option>
+                                <option value="messages">消息数量</option>
+                                <option value="groups">意图组数</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div className="conversation-items">
+                        {filteredConversations.length === 0 ? (
+                            <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '13px' }}>
+                                未找到匹配的会话
+                            </div>
+                        ) : (
+                            filteredConversations.map((conv) => {
+                                const groupCount = getGroupCount(conv);
+                                return (
+                                    <div 
+                                        key={conv.sessionId}
+                                        className={`conversation-item ${selectedId === conv.sessionId ? 'active' : ''}`}
+                                        onClick={() => onSelect(conv.sessionId)}
+                                    >
+                                        <div className="conversation-item-id">ID: {conv.sessionId}</div>
+                                        <div className="conversation-item-meta">
+                                            <span>{conv.messages.length} 条消息</span>
+                                            <span className="meta-sep">·</span>
+                                            <span>{groupCount} 个意图组</span>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+                </div>
+            );
+        };
+        
+        // 全局自定义意图规则（从localStorage同步加载）
+        let customIntentRules = (() => {
+            try {
+                const saved = localStorage.getItem('custom-intent-rules');
+                return saved ? JSON.parse(saved) : null;
+            } catch (e) {
+                return null;
+            }
+        })();
+        
+        // 全局模板文件名
+        let customIntentRulesFileName = (() => {
+            try {
+                return localStorage.getItem('custom-intent-rules-filename') || '';
+            } catch (e) {
+                return '';
+            }
+        })();
+        
+        // 获取当前使用的规则
+        const DEFAULT_BUYER_INTENTS = [
+            // ===== 履约订单物流咨询 =====
+            { level1: '履约订单物流咨询', level2: '发货进度查询', level3: '何时发货', keywords: ['发货', '什么时候发', '何时发货', '多久发货', '几天发货', '发货时间', '发货没', '发货了吗', '发货了没', '什么时候发货', '什么时候能发', '还没发货', '没有发货', '发货日期', '预计发货', '哪天发货', '发货状态', '迟迟不发货', '尽快发货', '快点发货', '催发货', '发货吗', '什么时候可以发货', '怎么回事还没发货', '怎么还没发', '请问什么时候发货', '亲什么时候发货', '大概什么时候发', '什么时候发出', '何时能发', '怎么还沒发', '几时发货', '几号发', '什么时候会发货', '什么时候给我发货', '什么时候安排发', '能早点发货吗', '可以早点发货吗', '什么时候能发货过来', '能不能快点发货', '发货好慢', '发货速度'] },
+            { level1: '履约订单物流咨询', level2: '物流轨迹查询', level3: '物流信息查询', keywords: ['物流', '运单', '快递', '单号', '运单号', '到哪了', '在哪里了', '到哪里了', '查物流', '查快递', '查单号', '查运单', '物流信息', '物流查询', '物流追踪', '物流跟踪', '物流轨迹', '什么时候到', '到哪里', '航运', '航班', '运输中', '轨迹', '快递信息', '快递查询', '快递跟踪', '包裹查询', '包裹到哪', '物流更新', '查一下物流', '帮我查下', '查下物流', '物流到哪', '物流动态', '有关于航运', '关于航运', '查看物流', '物流情况', '怎么查物流', '查物流信息', '有物流了吗', '发出了', '已发出', '发货了', '有单号了吗', '单号多少', '运单号多少', '发运单', '给我单号', '给下单号', '查看快递', '看下物流', '看物流', '物流有更新吗', '物流状态', '现在到哪了', '现在在哪', '物流单号', '快递单号', '空运', '陆运', '海运', '起飞', '着陆', '目的国', '目的港', '物流到哪了', '快递到哪了', '物流记录', '物流怎么查'] },
+            { level1: '履约订单物流咨询', level2: '物流异常咨询', level3: '物流停滞/延迟', keywords: ['物流停滞', '物流延迟', '物流慢', '物流太慢', '怎么还没到', '怎么还不更新', '怎么还不', '还没到', '没更新', '不更新', '不动', '没动', '卡住了', '停滞', '延误', '延迟', '超时', '还没收到', '怎么没到', '多久才到', '还不派送', '没派送', '催一下', '催催', '物流异常', '快递异常', '快递太慢', '怎么还不派送', '什么时候派送', '不派送', '物流不动了', '几天没更新', '好久不更新', '一直没更新', '一直没收到', '等待揽收', '还没揽收', '没物流信息', '没有物流信息', '查不到物流', '显示异常', '签收未收到', '显示签收但我没收到', '签收了没收到'] },
+            { level1: '履约订单物流咨询', level2: '物流时效咨询', level3: '几天能到', keywords: ['几天到', '多久能到', '几天能到', '多少天到', '配送时间', '时效', '物流时效', '大概几天', '预计几天', '什么时候收到', '什么时间到', '送到要多久', '送达时间', '还要多久', '还要几天', '预计到达', '预计配送', '估计多久', '大概多久', '多长时间', '需要多久', '要多久才到', '几天左右', '一般几天到', '通常几天', '正常几天到'] },
+            { level1: '履约订单物流咨询', level2: '发货进度查询', level3: '发货状态确认', keywords: ['发货了吗', '发出去了吗', '发出没', '有没有发出', '安排发货', '发货情况', '发货进度', '已经发货了吗', '是否已发货', '发货状态', '发货了么', '确认发货', '发货了没有', '看看发货了没', '发没发'] },
+            { level1: '履约订单物流咨询', level2: '配送方式咨询', level3: '快递类型', keywords: ['什么快递', '哪个快递', '什么物流', '哪个物流', '发什么快递', '用什么快递', '走什么', '顺丰', '圆通', '中通', '申通', '韵达', 'EMS', '邮政', '快递类型', '配送方式', '用哪个', '哪个公司', '哪家快递', '发的什么', '可以发什么快递', '能发顺丰吗', '可以自取吗', '自提'] },
+
+            // ===== 售后争议处理 =====
+            { level1: '售后争议处理', level2: '退款申请', level3: '退款/退货', keywords: ['退款', '退货', '退钱', '退货款', '取消订单', '不要了', '要退', '想退', '申请退款', '申请退货', '要求退款', '能不能退', '可以退吗', '能退吗', '退款流程', '怎么退款', '怎么退', '不想要了', '太贵了退', '不满意退', '取消吧', '帮我取消', '订单取消', '退货退款', '退款退货', '全额退款', '可以退货吗', '能不能取消', '想取消'] },
+            { level1: '售后争议处理', level2: '退款申请', level3: '退款进度查询', keywords: ['退款进度', '退款到哪了', '退款处理', '退款审核', '退款没到', '退款还没到', '什么时候退款', '退款到账', '退款情况', '退款状态', '退款成功了吗', '退款了吗', '退了吗', '钱到账了吗', '钱退了吗', '钱什么时候退', '退款到账了吗', '多久退款', '退款金额', '退多少钱'] },
+            { level1: '售后争议处理', level2: '换货处理', level3: '换货', keywords: ['换货', '换一个', '换一件', '换个新的', '换款式', '换颜色', '换码', '换尺码', '调换', '能不能换', '可以换吗', '怎么换货', '换货流程', '换一下', '换个', '换下', '更换', '重新发', '重新寄', '补发', '重新发一个', '重新发一件', '重新给我发', '再发一个'] },
+            { level1: '售后争议处理', level2: '错发漏发问题', level3: '少件/漏发', keywords: ['少发', '漏发', '少了一件', '漏了一件', '少了一个', '漏了一个', '只收到', '数量不对', '发少了', '没发完', '不全', '缺少', '缺件', '少个', '少了几件', '漏了几件', '怎么少了一件', '没发齐', '少了东西', '漏了东西', '没收到全部的', '怎么只有', '还差', '还缺'] },
+            { level1: '售后争议处理', level2: '错发漏发问题', level3: '错发', keywords: ['发错了', '发错货', '不是我要的', '款式不对', '颜色不对', '尺码不对', '型号不对', '规格不对', '发错', '错发', '发错款式', '发错颜色', '发错尺码', '发错型号', '发错规格', '收到的不是', '和订单不一样', '发的东西不对'] },
+            { level1: '售后争议处理', level2: '质量问题', level3: '商品破损/瑕疵', keywords: ['破了', '破损', '坏了', '坏掉', '质量问题', '质量差', '质量不好', '瑕疵', '次品', '有毛病', '不能用', '不管用', '裂开', '开裂', '断裂', '掉皮', '脱皮', '有划痕', '划痕', '脱线', '开线', '褪色', '掉色', '变形', '缩水', '起球', '褪色严重', '掉色严重', '缩水变形', '是坏的', '收到就坏了'] },
+            { level1: '售后争议处理', level2: '质量问题', level3: '描述不符', keywords: ['描述不符', '和图不一样', '和图片不一样', '和描述不一样', '色差', '有色差', '不一样', '不像', '不符', '差距很大', '实物不符', '实物和图片差太多', '图片差距', '图文不符', '货不对版'] },
+            { level1: '售后争议处理', level2: '赔付诉求', level3: '赔偿/理赔', keywords: ['赔偿', '理赔', '赔钱', '补偿', '索赔', '赔多少', '赔付', '补差价', '赔差价', '退一赔三', '假一赔十', '怎么赔', '赔偿流程', '索赔流程'] },
+
+            // ===== 售前商品咨询 =====
+            { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货', keywords: ['有货', '有现货', '库存', '有库存', '有货吗', '有没有货', '有么', '有没有现货', '有现货吗', '还有货吗', '能买吗', '可以买吗', '可以购买吗', '有库存吗', '库存还有吗', '款式还有吗', '这款有吗', '这个有吗', '这款还有吗', '在售吗', '上架了吗', '还能买吗', '还有卖吗', '有没有卖了', '有卖吗', '还有没有货', '有货没', '有没有了'] },
+            { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '什么时候有货', keywords: ['什么时候有货', '什么时候到货', '什么时候会有', '何时有货', '多久有货', '什么时候能有', '什么时候到', '多久到货', '补货', '到货时间', '什么时候来货', '还补货吗', '还会来吗', '还会到吗', '还会上吗', '还会进货吗', '什么时候补货', '什么时候再上', '什么时候来', '什么时候上新'] },
+            { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '有什么货/款式', keywords: ['有什么货', '有什么款式', '有什么颜色', '有什么规格', '有什么型号', '有哪些', '都有什么', '都有哪些', '有什么可选', '有哪些款式', '有些什么', '还有什么', '还有什么款式', '推荐一下', '有哪些推荐'] },
+            { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否仍可下单', keywords: ['还能下单吗', '还能买吗', '还可以拍吗', '还能订购吗', '还能要吗', '可以下单吗', '能够下单吗', '还能拍吗', '可以拍吗', '可以直接拍吗', '现在能下单吗', '还能买么', '现在可以买吗'] },
+            { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否是链接上的商品', keywords: ['是链接上那款吗', '是链接上的吗', '是这款吗', '是图片上那款吗', '和链接一样吗', '和图片一样吗', '跟链接一样吗', '是同款吗', '一样的款吗', '是不是图片款', '是不是这款', '是图中的吗', '是图里的吗', '是图上那个吗', '是截图里的吗'] },
+            { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '推荐替代方案', keywords: ['加钱', '升级', '换款', '换个款', '换颜色', '换其他', '替代', '替代款', '推荐别的', '有类似的吗', '有没有类似', '类似的款'] },
+
+            { level1: '售前商品咨询', level2: '商品展示素材咨询', level3: '实拍图索取', keywords: ['实物图', '实拍', '实拍图', '要图', '要图片', '要实图', '要实拍', '发个图', '发张图', '给图', '看看图', '看图', '有图吗', '看下图片', '有实物图吗', '图片看看', '给我看看', '发图片', '发实图', '发实物图', '拍一下', '要实拍图', '有照片吗', '拍张照', '拍照', '给个图片', '能看看吗', '可以看看吗', '让我看看', '发来看看', '发给我看看', '看看实物', '看实物', '发实物', '给个实物图', '拍实物', '展示一下', '上实物图'] },
+            { level1: '售前商品咨询', level2: '商品展示素材咨询', level3: '细节图索取', keywords: ['细节图', '看细节', '细节照片', '细节图片', '局部', '局部图', 'logo', 'LOGO', '看清', '看清楚', '特写', '拍清楚', '细节处', '细节部分', '某个部位', '扣细节', '拉近看', '放大看', '近拍', '近距离', '某一处', '标签', '洗标', '水洗标', '吊牌', '尺码标', '底标', '内侧', '内里', '内部', '背面照', '背面', '侧面'] },
+            { level1: '售前商品咨询', level2: '商品展示素材咨询', level3: '视频查看', keywords: ['视频', '发个视频', '拍视频', '看下视频', '有没有视频', '要视频', '要个视频', '有视频吗', '发视频', '视频看看', '拍段视频', '拍小视频', '录视频', '发个小视频', '有小视频吗', '视频发一下', '发下视频', '看一下视频'] },
+            { level1: '售前商品咨询', level2: '商品展示素材咨询', level3: '更多图片索取', keywords: ['再发几张', '再发点', '多发几张', '多发点', '其他图', '其他图片', '别的图', '再来几张', '再看看其他的', '多拍几张', '还有别的吗', '其他实物图', '还有其他的吗', '其他的看看', '别的呢', '还有什么图', '继续发', '还有别的实物图吗', '还有别的照片吗', '再多发几张', '还有更多图吗', '再看看别的', '还有其他照片吗', '还有图吗', '再来几张实物图'] },
+
+            { level1: '售前商品咨询', level2: '商品规格参数咨询', level3: '颜色咨询', keywords: ['颜色', '什么颜色', '有什么颜色', '有哪些颜色', '有黑色吗', '有白色吗', '有红色吗', '有蓝色吗', '有绿色吗', '有粉色吗', '有紫色吗', '颜色好看吗', '哪个颜色好看', '什么颜色好看', '浅色', '深色', '有几个颜色', '色号', '什么色', '都有什么颜色', '有什么色', '哪些颜色', '还有别的颜色吗', '哪个颜色好', '有其他颜色吗', '颜色可选', '颜色选择', '还有颜色吗', '什么色好看', '颜色多吗', '有几种颜色', '有黄色吗', '有棕色吗', '有灰色吗', '有金色吗', '有银色吗'] },
+            { level1: '售前商品咨询', level2: '商品规格参数咨询', level3: '材质咨询', keywords: ['材质', '面料', '什么材质', '什么面料', '什么做的', '成分', '真皮', '纯棉', '丝绸', '帆布', 'PU', '羊绒', '羊毛', '棉麻', '莫代尔', '莱卡', '质量怎么样', '质量好吗', '质量如何', '耐不耐磨', '耐穿吗', '容易坏吗', '会起球吗', '会缩水吗', '会褪色吗', '掉色吗', '是什么料子', '料子怎么样', '什么皮', '什么革', '会不会变形', '透气吗', '保暖吗', '防水吗', '防风吗'] },
+            { level1: '售前商品咨询', level2: '商品规格参数咨询', level3: '规格参数咨询', keywords: ['规格', '参数', '配置', '尺寸', '长宽高', '多大尺寸', '多长', '多宽', '多高', '多厚', '型号', '版本', '内存', '存储', '硬盘', '屏幕', '电池', '功率', '分辨率', '处理器', 'CPU', '重量', '净重', '毛重', '几寸', '多大屏幕', '多少重'] },
+            { level1: '售前商品咨询', level2: '商品规格参数咨询', level3: '容量规格咨询', keywords: ['容量', '多大容量', '多少升', '多少毫升', '多少g', '多少GB', '多少TB', '内存多大', '存储空间', '硬盘多大', '能装多少', '装得下吗', '能不能放得下'] },
+            { level1: '售前商品咨询', level2: '商品规格参数咨询', level3: '功能咨询', keywords: ['有什么功能', '有哪些功能', '能做什么', '可以做什么', '怎么用', '如何使用', '操作方法', '怎么操作', '使用说明', '用法', '功能怎么样', '功能多吗', '有什么用途', '有什么用处', '支持什么功能', '功能介绍', '使用教程'] },
+            { level1: '售前商品咨询', level2: '商品规格参数咨询', level3: '品牌/型号咨询', keywords: ['品牌', '什么牌子', '什么品牌', '哪个牌子', '什么型号', '哪个版本', '原厂', '代工厂', '什么商标', '出厂', '产地', '哪里生产', '进口的吗', '国产的吗', '什么系列', '哪个系列'] },
+
+            { level1: '售前商品咨询', level2: '尺寸推荐与适配咨询', level3: '尺码咨询', keywords: ['尺码', '码数', '什么码', '穿几码', '穿什么码', '穿多大的', '大小', '合身', '偏大', '偏小', '肥', '瘦', '宽松', '紧身', '身高', '体重', '胸围', '腰围', '臀围', '脚长', '内长', '肩宽', '衣长', '裤长', '适合多大', '推荐尺码', '是否合身', '我穿几码', '尺码表', '尺寸表', '尺码推荐', '尺码偏大吗', '尺码偏小吗', '正码吗', '偏码吗', '码正吗', '码数准吗', '买正常码还是', '选大一号还是', '长一点还是', '会不会短', '会不会长', '有多长', '长度多少', '宽度多少', '腿围', '腿长', '鞋码', '美码', '欧码', '日码', '中国码'] },
+
+            { level1: '售前商品咨询', level2: '价格与优惠咨询', level3: '价格询问', keywords: ['多少钱', '价格', '报价', '多少价格', '什么价钱', '价格多少', '多少钱一个', '多少钱一件', '什么价', '价位', '怎么卖', '卖多少', '什么价格', '单价', '单价多少', '一批多少', '批发价', '零售价', '这个多少钱', '最低多少', '多少人民币', '几多钱', '多少美金', '多少美元'] },
+            { level1: '售前商品咨询', level2: '价格与优惠咨询', level3: '议价请求', keywords: ['便宜', '便宜点', '能便宜吗', '便宜一些', '再便宜点', '打个折', '打折', '给个优惠', '优惠点', '让点价', '抹个零', '少点', '减价', '降价', '能不能便宜', '便宜点行吗', '便宜点可以吗', '最低多少', '底价多少', '给个底价', '还能低吗', '再低点', '少点钱', '便宜些', '能不能少点', '可以少点吗', '给个折扣'] },
+            { level1: '售前商品咨询', level2: '价格与优惠咨询', level3: '优惠券/折扣咨询', keywords: ['优惠券', '优惠码', '红包', '券', '满减', '领券', '用券', '折扣', '活动', '促销', '秒杀', '团购', '满赠', '特价', '活动价', '有活动吗', '有什么活动', '搞活动吗', '双十一', '618', '大促', '新人优惠', '首单优惠'] },
+            { level1: '售前商品咨询', level2: '价格与优惠咨询', level3: '运费咨询', keywords: ['包邮', '运费', '快递费', '邮费', '免运费', '免邮', '到付', '货到付款', '包邮吗', '运费多少', '运费怎么算', '运费多少钱', '包邮吗亲', '邮费多少', '寄到XX多少钱', '发到XX要多少邮费', '包税吗', '含税吗'] },
+
+            { level1: '售前商品咨询', level2: '商品真伪与品质确认', level3: '是否正品', keywords: ['是正品吗', '是真的吗', '是正版吗', '是真货吗', '是真品吗', '正品验证', '怎么验证', '有防伪吗', '正品保障', '是不是正品', '是不是正版', '是假的吗', '是仿品吗', '是不是高仿', '不是假的吧', '能验货吗', '支持专柜验货吗', '可以验真吗'] },
+
+            { level1: '售前商品咨询', level2: '商品推销', level3: '卖家主动告知缺货', keywords: ['缺货', '没有了', '卖完了', '断货', '没货了', '停产', '售罄', '暂时缺货', '目前缺货', '已售完', '没库存', '已断货', '下架了', '停产了'] },
+
+            // ===== 人工服务诉求 =====
+            { level1: '人工服务诉求', level2: '转人工', level3: '要求人工客服', keywords: ['转人工', '人工客服', '真人', '人工服务', '不是机器人', '我要人工', '转接人工', '找人工', '人工处理', '不是自动回复', '找真人', '要真人', '给我人工', '不想和机器人聊', '有没有真人', '客服在哪', '怎么联系客服'] },
+
+            // ===== 支付相关 =====
+            { level1: '售前商品咨询', level2: '支付方式咨询', level3: '支付方式咨询', keywords: ['支付', '付款', '怎么付', '付款方式', '微信', '支付宝', '银行卡', '转账', '扫码付', '用什么支付', '可以刷卡吗', '怎么付款', '如何支付', '可以PayPal吗', '美金怎么付', '能转账吗', '接受什么支付', '支持什么付款方式', '我一共要付多少', '怎么给钱'] },
+
+            // ===== 通用兜底 =====
+            { level1: '其他', level2: '', level3: '', keywords: [] }
+        ];
+        
+        // 获取当前使用的规则（只使用自定义规则，不使用默认规则）
+        const getCurrentRules = () => {
+            return customIntentRules && customIntentRules.length > 0 ? customIntentRules : [];
+        };
+        
+        // ========== 核心分组和意图分析逻辑 ==========
+        
+        // 尺码咨询强制关键词
+        const SIZE_KEYWORDS = ['尺码', '码数', '合身', '偏大', '偏小', '肥', '瘦', '宽松', '紧身', '身高', '体重', '胸围', '腰围', '臀围', '脚长', '内长', '肩宽', '衣长', '裤长', '适合多大', '推荐尺码', '是否合身', '我穿几码', '尺码表', 'L码', 'XL码', 'M码', 'S码', 'XXL', '多大码', '尺码偏大', '尺码偏小', '正码', '偏码', '码正', '码数准', '什么码', '几码', '鞋码', '美码', '欧码', '日码', '中国码', '大一号', '小一号', '腿围', '腿长', '袖长', '领围', '手围', '腕围', '全码', '半码', '大一码', '小一码', '加长', '加宽', '修身', '显瘦', '显胖', '遮肉', '胖胖', '体重多少', '穿几码', '穿什么码', '穿多大的'];
+        
+        // 展示素材子类型关键词
+        const MATERIAL_TYPES = {
+            '实物图': ['实物图', '实拍', '实拍图', '拍一下', '发实图', '要实图', '看看实物'],
+            '细节图': ['细节图', 'logo', '看清', '看清楚', '拍清楚', '特写', '局部'],
+            '视频': ['视频', '发个视频', '拍视频', '看下视频', '有没有视频'],
+            '更多实物图': ['再发', '还有吗', '多发几张', '其他实物', '更多实拍']
+        };
+        
+        // 语义模式匹配 - 将用户表达映射到模板分类
+        const SEMANTIC_PATTERNS = {
+            // 是否有货
+            '是否有货': ['有货吗', '有没有货', '有货么', '有没有', '还有货吗', '还有货么', '还有吗', '有没有现货', '有现货吗', '有现货么', '还有没有', '能买吗', '可以买吗', '可以购买吗', '还能买吗', '还能买么', '能下单吗', '可以下单吗', '还能下单吗', '有库存吗', '有库存么', '还有库存吗', '库存还有吗', '款式还有吗', '还有款式吗', '有款吗'],
+            // 什么时候有货
+            '什么时候有货': ['什么时候能有货', '什么时候到货', '什么时候会有', '啥时候有货', '啥时候到', '啥时候能买', '多久有货', '多久能到', '什么时候能到', '什么时候能发货', '什么时候可以买', '啥时候能发货'],
+            // 有什么货
+            '有什么货': ['有什么款式', '有什么颜色', '有什么规格', '有什么型号', '有什么尺寸', '有什么尺码', '都有什么', '都有些什么', '都有哪些', '有什么可选', '有哪些款式', '有哪些颜色', '有哪些规格', '有哪些型号', '有哪些尺寸', '有哪些尺码'],
+            // 是否链接上的商品
+            '是否是链接上的商品': ['是链接上那款吗', '是链接上的吗', '是这款吗', '是这款么', '是图片上那款吗', '是图片款吗', '和链接一样吗', '和图片一样吗', '跟链接一样吗', '跟图片一样吗', '是同款吗', '一样的款吗', '是同一个吗'],
+            // 是否仍可下单
+            '是否仍可下单': ['还能下单吗', '还能买吗', '还能拍吗', '还能要吗', '还能订吗', '还可以买吗', '还能买么', '还能拍么', '还能要么', '还能订么'],
+            // 颜色咨询
+            '颜色咨询': ['有黑色吗', '有白色吗', '有红色吗', '有蓝色吗', '有绿色吗', '有黄色吗', '有粉色吗', '有紫色吗', '有灰色吗', '有棕色吗', '有金色吗', '有银色吗', '有玫红色吗', '有酒红色吗', '有什么颜色', '都有什么颜色', '什么颜色好看', '哪个颜色好看', '颜色好看吗', '这个颜色好看吗', '那个颜色好看吗', '浅色', '深色'],
+            // 材质咨询
+            '材质咨询': ['什么材质', '是什么材质', '是纯棉吗', '是真皮吗', '是PU吗', '是帆布吗', '是绸缎吗', '是丝绸吗', '是羊绒吗', '是羊毛吗', '是棉麻吗', '是莫代尔吗', '是莱卡吗', '面料是什么', '材质是什么', '布料是什么', '质量怎么样', '质量好吗', '质量如何', '耐不耐磨', '耐穿吗', '容易坏吗', '会起球吗', '会缩水吗', '会褪色吗', '掉色吗'],
+            // 规格参数咨询
+            '规格参数咨询': ['尺寸多大', '长宽高', '多大尺寸', '多大码', '多长', '多宽', '多高', '多厚', '容量多大', '多少容量', '内存多大', '存储多大', '屏幕多大', '电池多大', '功率多大', '规格是什么', '参数是什么', '配置是什么', '型号是什么', '版本是什么', '版本有哪些'],
+            // 容量规格咨询
+            '容量规格咨询': ['容量多大', '多少升', '多少毫升', '多少g', '多少GB', '多少TB', '内存多大', '存储空间多大', '硬盘多大'],
+            // 尺码咨询
+            '尺码咨询': ['穿什么码', '穿几码', '穿多大的', '穿L吗', '穿M吗', '穿S吗', '穿XL吗', '穿几号', '买多大', '买几码', '买什么码', '买什么号', '选哪个码', '选什么码', '尺码怎么选', '尺码表', '尺码对照表', '身高体重', '我170', '我175', '我180', '我160', '我165', '体重多少', '偏大吗', '偏小吗', '偏大还是偏小', '肥吗', '瘦吗', '宽松吗', '紧身吗', '合身吗', '合适吗', '适合我吗', '适合我吗', '我能穿吗', '他能穿吗', '她能穿吗', '可以穿吗', '能穿吗', '多大年龄穿', '几岁穿', '适合什么身材', '显瘦吗', '显胖吗', '遮肉吗'],
+            // 价格咨询
+            '价格咨询': ['多少钱', '多少价格', '什么价钱', '多少米', '价格多少', '价钱多少', '价位多少', '怎么卖', '卖多少', '多少钱一个', '多少钱一件', '多少钱一条', '多少钱一条', '优惠价', '原价多少', '现价多少', '活动价多少', '特价多少', '折扣多少', '打几折', '便宜点', '能便宜吗', '便宜点吗', '打个折', '有优惠吗', '有折扣吗', '有活动吗', '活动价', '促销价', '特价', '秒杀价', '团购价'],
+            // 议价请求
+            '议价请求': ['便宜点', '能便宜吗', '便宜点吧', '便宜一些', '再便宜点', '能不能便宜', '便宜点行吗', '便宜点么', '打个折', '打个折吧', '给个优惠', '给点优惠', '优惠点', '让点价', '让点价吧', '抹个零', '抹零', '少点', '少点钱', '减点价', '降价', '便宜点成吗'],
+            // 发货进度查询
+            '发货进度查询': ['什么时候发货', '多久发货', '几天发货', '发货了吗', '发货了吗', '发货没', '发货了没', '发货没发货', '发货时间', '发货日期', '尽快发货', '快点发货', '发货好慢', '发货太慢', '发货速度', '发货速度怎么样'],
+            // 物流信息查询
+            '物流信息查询': ['物流信息', '查物流', '查快递', '查单号', '查运单', '物流到哪了', '物流到哪里了', '到哪了', '在哪了', '哪里了', '快递到哪了', '运单号', '快递单号', '物流单号', '物流轨迹', '物流追踪', '物流跟踪', '查一下物流', '查下物流', '查看物流', '看下物流', '看物流', '有关于航运', '关于航运', '航运', '航班', '起飞', '着陆', '目的国', '空运', '海运', '陆运', '包裹到哪了', '快递信息', '物流状态', '物流情况', '有没有物流信息', '物流记录', '有物流了吗', '物流更新'],
+            // 发货状态确认
+            '发货状态确认': ['发出去了吗', '发出没', '有没有发出', '安排发货', '发货情况', '发货进度', '已经发货了吗', '是否已发货', '发货状态', '发货了么'],
+            // 物流停滞/延迟
+            '物流停滞/延迟': ['物流怎么不更新', '物流怎么没动', '物流怎么卡住了', '怎么还没到', '怎么还没派送', '怎么还没签收', '什么时候到', '多久到', '几天到', '物流好慢', '物流太慢了', '物流太慢', '快递好慢', '快递太慢了', '怎么还没收到', '还没收到货', '等了好久了', '等几天了', '物流停滞', '物流异常', '物流延迟', '卡在', '一直没动'],
+            // 物流时效咨询
+            '物流时效咨询': ['几天到', '多久到', '什么时候到', '哪天到', '几日到', '几天能到', '多久能到', '什么时候能到', '几天左右到', '大概几天', '几天左右', '时效多久', '几天发货', '几日达', '次日达', '当日达', '加急', '加急配送', '快点'],
+            // 退款进度查询
+            '退款进度查询': ['什么时候退款', '多久退款', '退款了吗', '退款没', '退款了吗', '退款好慢', '退款到哪了', '退款到账了吗', '退款进度', '退款状态', '退款查询', '退款了吗', '钱什么时候到', '钱到账了吗', '钱哪去了'],
+            // 退款/退货
+            '退款/退货': ['退款', '退货', '退钱', '退货款', '退全款', '退部分款', '退款退货', '申请退款', '申请退货', '要求退款', '要求退货', '要退款', '要退货', '要退钱', '想退款', '想退货', '想退钱', '要退掉', '要换货', '换货', '换一个新的', '换一个', '重新发', '重新寄', '补发', '重新发一个', '重新发一件'],
+            // 少件/漏发
+            '少件/漏发': ['少发了一件', '少了一件', '漏发了', '漏发一件', '少了一个', '漏了一个', '少了个', '漏了个', '只收到一件', '只收到一个', '怎么只有一件', '怎么只有一个', '不对', '不对呀', '不对吧', '数量不对', '少发了', '漏发了', '没发完', '没全发', '发少了', '少了几件', '漏了几件'],
+            // 错发/错发问题
+            '错发/错发问题': ['发错了', '发错货了', '发错件了', '不是我要的', '不是买的', '款式不对', '颜色不对', '尺码不对', '型号不对', '规格不对', '发错款式', '发错颜色', '发错尺码', '发错型号', '发错规格'],
+            // 质量问题
+            '质量问题': ['质量问题', '质量有问题', '质量差', '质量不好', '质量不行', '质量太烂', '有质量问题', '坏了', '坏掉了', '破损了', '裂开了', '开裂', '断裂', '掉皮', '脱皮', '掉色严重', '褪色严重', '缩水变形', '变形了', '缩水了'],
+            // 是否正品
+            '是否正品': ['是正品吗', '是真的吗', '是正版吗', '是正品的吗', '是真货吗', '是真品吗', '是正品么', '是真的么', '是正版么', '是正品吧', '是真的吧', '是正品保障吗', '有防伪吗', '有正品保障吗', '是正品还是高仿', '是正品还是假货', '是真品还是仿品', '怎么验证正品', '正品验证'],
+            // 实拍图索取
+            '实拍图索取': ['要图片', '要实图', '要实拍', '要实拍图', '要实物图', '要实物图片', '想看图', '想看实图', '想看实物图', '想看实拍图', '发图片', '发实图', '发实物图', '发实拍图', '发个图', '发张图', '给我图', '给我看看', '图片看看', '图看看', '有图吗', '有实图吗', '有实物图吗', '有实拍图吗', '看下图片', '看下实图', '看下实物图', '看下实拍图'],
+            // 细节图索取
+            '细节图索取': ['细节图', '看细节', '看下细节', '看看细节', '细节图片', '细节照片', '看局部', '看下局部', '看看局部', '局部图', '局部图片', 'logo', 'Logo', 'LOGO', '看看logo', '看下logo', '看清logo', '看清楚logo', '扣细节', '拉近看', '放大看', '细节处', '细节部分', '某个部位'],
+            // 视频索取
+            '视频索取': ['要视频', '要视频看看', '要视频看下', '要个视频', '要个小视频', '发视频', '发个视频', '发个视频看看', '发个视频看下', '给我视频', '给我发个视频', '有视频吗', '有没有视频', '视频看看', '视频看下', '看下视频', '看看视频', '小视频看看', '小视频看下'],
+            // 更多实物图索取
+            '更多实物图索取': ['再发几张', '再发几张图', '再发点', '再发点图', '还有别的图吗', '还有别的实物图吗', '还有别的吗', '其他图片', '其他实物图', '其他图', '多发几张', '多发几张图', '多发点', '多发点图', '再拍几张', '再拍几张图', '再来几张', '再来几张图', '再看看其他', '其他款式看看', '其他颜色看看'],
+            // 尺码推荐
+            '尺码推荐': ['推荐尺码', '建议尺码', '选什么尺码', '选什么码', '穿什么码合适', '穿什么码好', '穿多大的', '买多大的', '选多大的', '给个建议', '给个推荐', '推荐一下', '建议一下', '帮忙选', '帮我选', '帮忙推荐', '帮我推荐'],
+            // 缺货/断货
+            '缺货/断货': ['缺货', '断货', '没货', '没有了', '卖完了', '售罄', '已售完', '已卖完', '没库存', '已断货', '下架了', '停产了', '停产', '没货了', '这个缺货', '这款没了'],
+            // 推荐替代方案
+            '推荐替代方案': ['加钱', '加钱买', '加点钱', '换个款', '换一款', '换颜色', '换其他', '升级', '升级款', '替代', '替代款', '推荐别的', '换个别的', '有类似的吗', '有没有类似', '类似的款'],
+            // 优惠券/促销
+            '优惠券/促销': ['优惠券', '优惠码', '红包', '券', '满减', '领券', '用券', '能不能用优惠券', '有活动吗', '有什么活动', '双十一', '618', '大促', '促销', '秒杀', '团购', '满赠'],
+            // 支付方式
+            '支付方式': ['怎么付', '怎么支付', '如何支付', '能用微信吗', '能用支付宝吗', '能刷卡吗', '支持什么支付', '怎么付款', '如何付款', '支付方式', '付款方式', '转账', '扫码付'],
+            // 运费/包邮
+            '运费/包邮': ['包邮吗', '包邮不', '包不包邮', '包邮', '免运费', '免邮', '免邮费', '运费多少', '邮费多少', '快递费多少', '运费怎么算', '邮费怎么算', '到付', '货到付款'],
+            // 配送方式
+            '配送方式': ['发什么快递', '用什么快递', '走什么物流', '发哪个快递', '顺丰', '圆通', '中通', '申通', '韵达', 'EMS', '邮政', '可以指定快递吗', '能发顺丰吗'],
+            // 正品验证
+            '正品验证': ['怎么验证', '怎么查真伪', '有防伪码吗', '防伪码', '防伪标签', '扫码验证', '官方验证', '专柜验货', '怎么鉴别', '怎么辨认'],
+            // 赔偿/理赔
+            '赔偿/理赔': ['赔偿', '理赔', '赔钱', '补偿', '索赔', '怎么赔', '赔多少', '赔付', '退一赔三', '假一赔十', '补差价', '赔差价'],
+            // 换货
+            '换货': ['换一个', '换一件', '换个新的', '换款式', '换颜色', '换码', '换尺码', '换个号', '调换', '调货', '能不能换', '可以换吗', '换货流程', '怎么换货'],
+            // 问价/询价（泛指）
+            '问价/询价': ['这个多少', '怎么卖', '几多钱', '多少钱', '什么价', '问价', '询价', '报价', '什么价位'],
+        };
+        
+        // 判断文本是否包含尺码咨询关键词
+        const hasSizeKeywords = (text) => {
+            if (!text) return false;
+            const lowerText = text.toLowerCase();
+            return SIZE_KEYWORDS.some(k => lowerText.includes(k.toLowerCase()));
+        };
+        
+        // 判断文本是否包含某展示素材子类型关键词
+        const getMaterialType = (text) => {
+            if (!text) return null;
+            for (const [type, keywords] of Object.entries(MATERIAL_TYPES)) {
+                if (keywords.some(k => text.includes(k))) {
+                    return type;
+                }
+            }
+            return null;
+        };
+        
+        // 判断是否为无效对话
+        const isInvalidMessage = (text) => {
+            if (!text) return false;
+            // 纯乱码、无意义字符判断
+            const cleanText = text.replace(/[\s\d\w\u4e00-\u9fa5]/gi, '');
+            if (cleanText.length < text.length * 0.3) return true; // 符号过多
+            if (/^[.,!?~`@#$%^&*()_=\-\/\\_]+$/.test(text)) return true; // 纯符号
+            if (/(.)\1{5,}/.test(text)) return true; // 重复字符超过5次
+            return false;
+        };
+        
+        // 判断是否为寒暄消息（无任何业务诉求）
+        const isGreetingOnly = (text) => {
+            if (!text) return false;
+            const lowerText = text.toLowerCase();
+            const greetingPatterns = ['你好', '在吗', '您好', '嗨', 'hi', 'hello', '在不在', '在不', '嘛', '呀', '么', '么么', '亲', '老板', '亲亲'];
+            const businessPatterns = ['多少钱', '价格', '优惠', '折扣', '有货', '库存', '发货', '物流', '快递', '退款', '退货', '换货', '尺码', '大小', '颜色', '规格', '参数', '材质', '实物图', '视频', '细节', '尺寸', '发货', '查一下', '订单', '运单', '什么时候', '多久', '可以买', '能买', '是正品', '是正品吗', '质量问题', '破损', '少发', '漏发', '错发'];
+
+            // 如果包含任何业务关键词，不是纯寒暄
+            for (const pattern of businessPatterns) {
+                if (lowerText.includes(pattern)) return false;
+            }
+
+            // 如果只包含寒暄模式
+            for (const pattern of greetingPatterns) {
+                if (lowerText.includes(pattern)) return true;
+            }
+
+            return false;
+        };
+
+        // 判断消息是否为确认性/回应性消息（应并入当前业务组而非新开组）
+        const isConfirmationMessage = (text) => {
+            if (!text) return false;
+            const lowerText = text.toLowerCase().trim();
+            // 纯确认性短语
+            const confirmPatterns = ['好的', '嗯嗯', '嗯', '收到', '谢谢', '感谢', '明白', '知道了', '了解', 'ok', 'OK', 'Ok', '可以', '行', '没问题', '收到啦', '好嘞', '好哒', '好滴', '好的呢', '好的呀', '谢谢亲', '谢谢啦', '谢了', '多谢', '辛苦', '麻烦了', '明白了', '懂了', '知道了', '了解啦', '看到了', '看到了呢', '收到图片', '收到链接', '图片收到', '链接收到', '好', '对', '是的', '是的呢', '对对', '对的对的', '嗯好', '好呢', '可以呢', '行呢', '没问题呢'];
+            for (const pattern of confirmPatterns) {
+                if (lowerText === pattern || lowerText === pattern + '！' || lowerText === pattern + '!' || lowerText === pattern + '。' || lowerText === pattern + '.' || lowerText === pattern + '~' || lowerText === pattern + '～') return true;
+            }
+            // 短消息（<=4字）且不含业务关键词，视为确认性消息
+            if (lowerText.length <= 4) {
+                const businessIndicators = ['多少', '价格', '优惠', '有货', '发货', '物流', '快递', '退款', '退货', '换货', '尺码', '颜色', '规格', '材质', '实物', '视频', '细节', '订单', '运单', '什么', '怎么', '哪', '吗', '能否', '能否', '可以买', '能买', '要图', '要实'];
+                for (const bi of businessIndicators) {
+                    if (lowerText.includes(bi)) return false;
+                }
+                return true;
+            }
+            return false;
+        };
+        
+        // 获取文本的核心业务诉求维度
+        const getBusinessDimension = (text, intent) => {
+            if (!text) return '其他';
+            const lowerText = text.toLowerCase();
+            
+            // 优先检查尺码咨询
+            if (hasSizeKeywords(lowerText)) {
+                return '尺码咨询';
+            }
+            
+            // 检查展示素材
+            const materialType = getMaterialType(lowerText);
+            if (materialType) {
+                return '素材咨询_' + materialType;
+            }
+            
+            // 根据意图分类
+            if (intent) {
+                if (intent.level1) return intent.level1;
+                if (intent.level2) return intent.level2;
+                if (intent.level3) return intent.level3;
+            }
+            
+            return '其他';
+        };
+        
+        // 判断两个意图是否属于同一组（同一具体诉求）
+        const isSameIntentGroup = (prevIntent, currentIntent, prevText, currentText) => {
+            // 如果任一意图为空，保持组
+            if (!prevIntent || !currentIntent) return true;
+            
+            // 检查尺码咨询 - 如果前一条包含尺码关键词，当前也包含，视为同组
+            if (hasSizeKeywords(prevText) && hasSizeKeywords(currentText)) {
+                return true;
+            }
+            
+            // 检查展示素材子类型 - 必须完全一致才同组
+            const prevMaterial = getMaterialType(prevText);
+            const currentMaterial = getMaterialType(currentText);
+            if (prevMaterial && currentMaterial && prevMaterial !== currentMaterial) {
+                return false; // 不同素材子类型必须拆组
+            }
+            if (prevMaterial && currentMaterial && prevMaterial === currentMaterial) {
+                return true; // 同一素材子类型合并
+            }
+            
+            // 用 hasIntentOverlap 来判断意图层级是否有重叠
+            if (hasIntentOverlap(prevIntent, currentIntent)) {
+                return true; // 层级有重叠，同组
+            }
+            
+            // 检查一级分类是否变化（使用列表形式处理多意图）
+            const pL1List = prevIntent.level1List || (prevIntent.level1 ? prevIntent.level1.split('/') : []);
+            const cL1List = currentIntent.level1List || (currentIntent.level1 ? currentIntent.level1.split('/') : []);
+            const pL1Set = new Set(pL1List);
+            const cL1Set = new Set(cL1List);
+            if (pL1List.length > 0 && cL1List.length > 0) {
+                // 检查是否有任何交集
+                const hasOverlap = pL1List.some(l => cL1Set.has(l));
+                if (!hasOverlap) return false; // 完全不同的一级分类，拆组
+            }
+            
+            // 检查二级分类是否变化
+            const pL2List = prevIntent.level2List || (prevIntent.level2 ? prevIntent.level2.split('/') : []);
+            const cL2List = currentIntent.level2List || (currentIntent.level2 ? currentIntent.level2.split('/') : []);
+            if (pL2List.length > 0 && cL2List.length > 0) {
+                const cL2Set = new Set(cL2List);
+                const hasOverlap = pL2List.some(l => cL2Set.has(l));
+                if (!hasOverlap) return false; // 完全不同的二级分类，拆组
+            }
+            
+            // 检查三级分类是否变化
+            const pL3List = prevIntent.level3List || (prevIntent.level3 ? prevIntent.level3.split('/') : []);
+            const cL3List = currentIntent.level3List || (currentIntent.level3 ? currentIntent.level3.split('/') : []);
+            if (pL3List.length > 0 && cL3List.length > 0) {
+                const cL3Set = new Set(cL3List);
+                const hasOverlap = pL3List.some(l => cL3Set.has(l));
+                if (!hasOverlap) return false; // 完全不同的三级分类，拆组
+            }
+            
+            return true;
+        };
+
+        // 扩展关键词函数（提取到 semanticMatch 外部，避免每次调用时重新创建）
+        // 为每个规则扩充关键词：将 SEMANTIC_PATTERNS 中相关的模式也加入关键词
+        const expandKeywordsForRule = (rule) => {
+            const keywords = new Set(rule.keywords || []);
+            const ruleL3 = (rule.level3 || '').toLowerCase();
+            const ruleL2 = (rule.level2 || '').toLowerCase();
+
+            // 将规则名拆分为有意义的子词（用于模糊匹配）
+            const splitWords = (str) => {
+                // 先按分隔符拆分
+                const parts = str.split(/[\/\s\-_，、]+/).filter(w => w.length >= 2);
+                // 对4字及以上的中文部分做二元切分，提取2字子词
+                // 但只保留首2字和末2字（最有语义价值），避免无意义中间切分
+                const result = [...parts];
+                // 排除过于泛化的2字词，避免跨类别误匹配
+                const stopWords = new Set(['咨询', '查询', '问题', '处理', '确认', '索取', '查看', '请求', '询问']);
+                for (const part of parts) {
+                    if (part.length >= 4 && /^[\u4e00-\u9fa5]+$/.test(part)) {
+                        const first2 = part.substring(0, 2);
+                        const last2 = part.substring(part.length - 2);
+                        if (!stopWords.has(first2)) result.push(first2); // 首2字
+                        if (!stopWords.has(last2) && last2 !== first2) result.push(last2); // 末2字
+                        if (part.length >= 6) {
+                            const mid2 = part.substring(2, 4);
+                            if (!stopWords.has(mid2)) result.push(mid2);
+                        }
+                    }
+                }
+                return result;
+            };
+            const ruleL3Words = splitWords(ruleL3);
+            const ruleL2Words = splitWords(ruleL2);
+
+            // 遍历语义模式，找到与当前规则相关的模式，加入关键词
+            for (const [category, patterns] of Object.entries(SEMANTIC_PATTERNS)) {
+                const catLower = category.toLowerCase();
+                const catWords = splitWords(catLower);
+
+                // 1. 精确匹配：类别名包含规则名或规则名包含类别名
+                const exactMatchL3 = ruleL3 && (ruleL3.includes(catLower) || catLower.includes(ruleL3));
+                const exactMatchL2 = ruleL2 && (ruleL2.includes(catLower) || catLower.includes(ruleL2));
+
+                // 2. 子词匹配：类别和规则名共享至少一个2字以上的子词
+                const wordMatchL3 = ruleL3Words.some(rw => catWords.some(cw => rw.includes(cw) || cw.includes(rw)));
+                const wordMatchL2 = ruleL2Words.some(rw => catWords.some(cw => rw.includes(cw) || cw.includes(rw)));
+
+                if (exactMatchL3 || exactMatchL2 || wordMatchL3 || wordMatchL2) {
+                    patterns.forEach(p => keywords.add(p));
+                }
+            }
+
+            // 从备注/关键词中提取有意义的子词作为额外关键词
+            const origKeywords = [...(rule.keywords || [])];
+            for (const kw of origKeywords) {
+                // 分割长关键词为子词
+                if (kw.length > 4) {
+                    const subTokens = kw.split(/[，、,;\s　]+/).filter(t => t.length >= 2);
+                    subTokens.forEach(t => keywords.add(t));
+                }
+            }
+
+            return [...keywords];
+        };
+
+        // 预计算扩展关键词缓存（避免每次匹配时重复计算）
+        const _expandedKeywordsCache = new Map();
+        const getExpandedKeywords = (rule) => {
+            // 使用 level3+level2+level1+keywords 作为缓存键
+            const cacheKey = `${rule.level3 || ''}|${rule.level2 || ''}|${rule.level1 || ''}|${(rule.keywords || []).join(',')}`;
+            if (_expandedKeywordsCache.has(cacheKey)) {
+                return _expandedKeywordsCache.get(cacheKey);
+            }
+            const expanded = expandKeywordsForRule(rule);
+            _expandedKeywordsCache.set(cacheKey, expanded);
+            return expanded;
+        };
+        const precomputeExpandedKeywords = (rules) => {
+            for (const rule of rules) {
+                getExpandedKeywords(rule);
+            }
+        };
+
+        // 语义匹配函数 - 使用语义模式匹配找到对应的模板分类
+        // 核心逻辑：先按最小的（第三级）匹配，之后反推前两级，多个关键词匹配多个三级分类
+        // 修复：1. 用 SEMANTIC_PATTERNS 扩展关键词 2. 增加词级模糊匹配 3. 默认规则回退
+        const semanticMatch = (text, rules, allowFallback = true) => {
+            if (!text) return null;
+            const lowerText = text.toLowerCase();
+            
+            // 预计算所有规则的扩展关键词
+            precomputeExpandedKeywords(rules);
+            
+            // 将文本拆分为有意义的词（用于模糊匹配）
+            const textTokens = lowerText.split(/[\s,，。！？、；：""''（）\(\)\[\]\{\}\/\-\.\?\^"'\r\n]+/).filter(t => t.length >= 2);
+            
+            // 内部匹配函数：对给定的规则集执行匹配
+            const doMatch = (rulesToUse) => {
+                // 按优先级排序（有三级优先）
+                const sortedRules = [...rulesToUse].sort((a, b) => {
+                    if (a.level3 && !b.level3) return -1;
+                    if (!a.level3 && b.level3) return 1;
+                    if (a.level2 && !b.level2) return -1;
+                    if (!a.level2 && b.level2) return 1;
+                    // 关键词多的优先
+                    return getExpandedKeywords(b).length - getExpandedKeywords(a).length;
+                });
+                
+                const matchedLevel3Set = new Set();
+                const matchedRules = [];
+                
+                // ===== 第1轮：扩展关键词精确匹配（最多匹配） =====
+                for (const rule of sortedRules) {
+                    const kw = getExpandedKeywords(rule);
+                    for (const keyword of kw) {
+                        if (keyword && keyword.length >= 2 && lowerText.includes(keyword.toLowerCase())) {
+                            if (rule.level3 && !matchedLevel3Set.has(rule.level3)) {
+                                matchedLevel3Set.add(rule.level3);
+                                matchedRules.push({ ...rule, matchedKeyword: keyword });
+                            }
+                        }
+                    }
+                }
+                
+                // ===== 第2轮：分类名称直接匹配 =====
+                for (const rule of sortedRules) {
+                    if (rule.level3 && lowerText.includes(rule.level3.toLowerCase())) {
+                        if (!matchedLevel3Set.has(rule.level3)) {
+                            matchedLevel3Set.add(rule.level3);
+                            matchedRules.push({ ...rule, matchedKeyword: rule.level3 });
+                        }
+                    }
+                }
+                
+                // ===== 第3轮：词级模糊匹配（token-level） =====
+                if (matchedRules.length === 0) {
+                    for (const rule of sortedRules) {
+                        const kw = getExpandedKeywords(rule);
+                        
+                        for (const keyword of kw) {
+                            if (!keyword || keyword.length < 2) continue;
+                            // 拆关键词为子词，检查用户文本中是否包含任何子词
+                            const kwTokens = keyword.split(/[，、,;\s　]+/).filter(t => t.length >= 2);
+                            for (const kt of kwTokens) {
+                                if (lowerText.includes(kt.toLowerCase())) {
+                                    if (rule.level3 && !matchedLevel3Set.has(rule.level3)) {
+                                        matchedLevel3Set.add(rule.level3);
+                                        matchedRules.push({ ...rule, matchedKeyword: kt });
+                                        break;
+                                    }
+                                }
+                            }
+                            if (matchedRules.length > 0 && rule.level3 && matchedLevel3Set.has(rule.level3)) break;
+                        }
+                    }
+                }
+                
+                // ===== 第4轮：检查用户文本中的每个词是否命中任何规则的关键词 =====
+                if (matchedRules.length === 0) {
+                    for (const rule of sortedRules) {
+                        const kw = getExpandedKeywords(rule);
+                        
+                        for (const token of textTokens) {
+                            if (!token || token.length < 2) continue;
+                            for (const keyword of kw) {
+                                if (keyword && keyword.length >= 2 && keyword.toLowerCase().includes(token)) {
+                                    if (rule.level3 && !matchedLevel3Set.has(rule.level3)) {
+                                        matchedLevel3Set.add(rule.level3);
+                                        matchedRules.push({ ...rule, matchedKeyword: token });
+                                        break;
+                                    }
+                                }
+                            }
+                            if (matchedRules.length > 0 && rule.level3 && matchedLevel3Set.has(rule.level3)) break;
+                        }
+                    }
+                }
+                
+                // ===== 第5轮：二级/一级分类名称匹配（回退） =====
+                if (matchedRules.length === 0) {
+                    for (const rule of sortedRules) {
+                        if (rule.level2 && lowerText.includes(rule.level2.toLowerCase())) {
+                            matchedRules.push({ ...rule, matchedKeyword: rule.level2 });
+                            break;
+                        }
+                    }
+                }
+                if (matchedRules.length === 0) {
+                    for (const rule of sortedRules) {
+                        if (rule.level1 && lowerText.includes(rule.level1.toLowerCase())) {
+                            matchedRules.push({ ...rule, matchedKeyword: rule.level1 });
+                            break;
+                        }
+                    }
+                }
+                
+                return { matchedRules, matchedLevel3Set };
+            };
+            
+            // 首先用传入的规则匹配
+            let { matchedRules, matchedLevel3Set } = doMatch(rules.length > 0 ? rules : []);
+            
+            // 如果传入的规则没匹配到任何结果，用默认规则回退
+            if (matchedRules.length === 0 && allowFallback && rules !== DEFAULT_BUYER_INTENTS) {
+                const fallbackResult = doMatch(DEFAULT_BUYER_INTENTS);
+                matchedRules = fallbackResult.matchedRules;
+                matchedLevel3Set = fallbackResult.matchedLevel3Set;
+            }
+            
+            if (matchedRules.length === 0) return null;
+            
+            // 选择最佳匹配：优先 level3，其次关键词长度（更具体的关键词更可靠，长度平方加权）
+            const bestMatch = matchedRules.reduce((best, rule) => {
+                const kwLen = rule.matchedKeyword?.length || 0;
+                const ruleScore = (rule.level3 ? 30 : 0) + (rule.level2 ? 15 : 0) + (rule.level1 ? 5 : 0) + kwLen * kwLen;
+                const bestKwLen = best.matchedKeyword?.length || 0;
+                const bestScore = (best.level3 ? 30 : 0) + (best.level2 ? 15 : 0) + (best.level1 ? 5 : 0) + bestKwLen * bestKwLen;
+                return ruleScore > bestScore ? rule : best;
+            }, matchedRules[0]);
+            
+            return {
+                level1: bestMatch.level1 || '',
+                level2: bestMatch.level2 || '',
+                level3: bestMatch.level3 || '',
+                matchedKeyword: bestMatch.matchedKeyword,
+                matchType: 'semantic'
+            };
+        };
+        
+        // ========== hasIntentOverlap 函数测试用例 ==========
+        const testHasIntentOverlap = () => {
+            console.log('=== hasIntentOverlap 函数测试 ===\n');
+            
+            const testCases = [
+                // 测试1: level3 相同
+                {
+                    name: 'level3 相同',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    intent2: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    expected: true
+                },
+                // 测试2: level3 不同，level2 相同
+                {
+                    name: 'level3 不同，level2 相同',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    intent2: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '什么时候有货' },
+                    expected: false
+                },
+                // 测试3: level3 不同，level2 不同，level1 相同
+                {
+                    name: 'level3 不同，level2 不同，level1 相同',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    intent2: { level1: '售前商品咨询', level2: '价格与优惠咨询', level3: '议价请求' },
+                    expected: true // level1 相同
+                },
+                // 测试4: level1 不同
+                {
+                    name: 'level1 不同',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    intent2: { level1: '售后争议处理', level2: '退款申请', level3: '退款进度查询' },
+                    expected: false
+                },
+                // 测试5: 一个有意图，一个为 null
+                {
+                    name: '一个意图为 null',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    intent2: null,
+                    expected: false
+                },
+                // 测试6: 两个意图都是 null
+                {
+                    name: '两个意图都为 null',
+                    intent1: null,
+                    intent2: null,
+                    expected: false
+                },
+                // 测试7: 一个意图有 level3List（多个），另一个只有一个
+                {
+                    name: '多个 level3 vs 单个 level3，有重叠',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货/库存咨询', level3List: ['是否有货', '库存咨询'] },
+                    intent2: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货' },
+                    expected: true
+                },
+                // 测试8: 一个意图有 level3List（多个），另一个只有一个，无重叠
+                {
+                    name: '多个 level3 vs 单个 level3，无重叠',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货/库存咨询', level3List: ['是否有货', '库存咨询'] },
+                    intent2: { level1: '售前商品咨询', level2: '价格与优惠咨询', level3: '议价请求' },
+                    expected: true // level1 相同
+                },
+                // 测试9: 两个意图都有多个 level2，有重叠
+                {
+                    name: '两个意图都有多个 level2，有重叠',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询/尺寸推荐与适配咨询', level3: '是否有货/尺码咨询', level2List: ['商品可售性咨询', '尺寸推荐与适配咨询'] },
+                    intent2: { level1: '售前商品咨询', level2: '尺寸推荐与适配咨询', level3: '尺码咨询' },
+                    expected: true // level2 有重叠
+                },
+                // 测试10: 两个意图都只有 level1
+                {
+                    name: '两个意图都只有 level1',
+                    intent1: { level1: '售前商品咨询' },
+                    intent2: { level1: '售前商品咨询' },
+                    expected: true
+                },
+                // 测试11: 两个意图都只有 level1，但不同
+                {
+                    name: '两个意图都只有 level1，但不同',
+                    intent1: { level1: '售前商品咨询' },
+                    intent2: { level1: '售后争议处理' },
+                    expected: false
+                },
+                // 测试12: 使用 / 分隔的字符串格式
+                {
+                    name: '/ 分隔字符串格式',
+                    intent1: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '是否有货/库存咨询' },
+                    intent2: { level1: '售前商品咨询', level2: '商品可售性咨询', level3: '库存咨询' },
+                    expected: true
+                },
+            ];
+            
+            let passed = 0;
+            let failed = 0;
+            
+            testCases.forEach((tc, index) => {
+                const result = hasIntentOverlap(tc.intent1, tc.intent2);
+                const status = result === tc.expected ? '✓ PASS' : '✗ FAIL';
+                if (result === tc.expected) {
+                    passed++;
+                } else {
+                    failed++;
+                }
+                console.log(`${status} [${index + 1}] ${tc.name}`);
+                console.log(`  输入1: ${JSON.stringify(tc.intent1)}`);
+                console.log(`  输入2: ${JSON.stringify(tc.intent2)}`);
+                console.log(`  期望: ${tc.expected}, 实际: ${result}\n`);
+            });
+            
+            console.log(`\n=== 测试结果: ${passed}/${testCases.length} 通过 ===`);
+            return { passed, failed, total: testCases.length };
+        };
+        
+        // 检查两个意图是否应该合并到同一组
+        // 判断标准：level3 或 level2 有重叠就应该合并
+        const hasIntentOverlap = (intent1, intent2) => {
+            if (!intent1 || !intent2) return false;
+            
+            // 获取列表（优先使用数组形式）
+            const list1 = intent1.level3List || (intent1.level3 ? intent1.level3.split('/') : []);
+            const list2 = intent2.level3List || (intent2.level3 ? intent2.level3.split('/') : []);
+            
+            const l2List1 = intent1.level2List || (intent1.level2 ? intent1.level2.split('/') : []);
+            const l2List2 = intent2.level2List || (intent2.level2 ? intent2.level2.split('/') : []);
+            
+            // 1. 检查 level3 是否有重叠（最具体，优先检查）
+            for (const l3 of list1) {
+                if (list2.includes(l3)) return true;
+            }
+            
+            // 2. 检查 level2 是否有重叠（次具体）
+            for (const l2 of l2List1) {
+                if (l2List2.includes(l2)) return true;
+            }
+            
+            // 3. 如果 level3 和 level2 都不同，检查 level1 是否相同
+            // 只有当 level1 完全相同时才算重叠
+            const l1List1 = intent1.level1List || (intent1.level1 ? intent1.level1.split('/') : []);
+            const l1List2 = intent2.level1List || (intent2.level1 ? intent2.level1.split('/') : []);
+            
+            // 如果 level1 列表完全相同（长度相同且所有元素都相同）
+            if (l1List1.length === l1List2.length && l1List1.length > 0) {
+                const allMatch = l1List1.every(l1 => l1List2.includes(l1));
+                if (allMatch) return true;
+            }
+            
+            return false;
+        };
+        
+        // 分析单条消息的意图（使用语义匹配，自动回退到默认规则）
+        const analyzeSingleMessage = (text) => {
+            if (!text) return null;
+            const rules = getCurrentRules();
+            return semanticMatch(text, rules);
+        };
+        
+        // 根据上下文分析消息意图（考虑前后消息，自动回退到默认规则）
+        const analyzeMessageWithContext = (messages, currentIndex) => {
+            const currentMsg = messages[currentIndex];
+            if (!currentMsg || currentMsg.role !== 'buyer') return null;
+            
+            const rules = getCurrentRules();
+            
+            // 获取前后一定范围内的消息文本
+            const contextStart = Math.max(0, currentIndex - 5);
+            const contextEnd = Math.min(messages.length, currentIndex + 3);
+            const contextMessages = messages.slice(contextStart, contextEnd);
+            
+            // 合并上下文文本进行分析
+            const contextText = contextMessages.map(m => m.content).join(' ');
+            const currentText = currentMsg.content;
+            
+            // 优先检查尺码咨询（强制合并规则）
+            if (hasSizeKeywords(currentText)) {
+                // 在上下文中搜索是否有相同尺码咨询
+                for (let i = contextStart; i < currentIndex; i++) {
+                    const prevMsg = messages[i];
+                    if (prevMsg.role === 'buyer' && hasSizeKeywords(prevMsg.content)) {
+                        // 找到了之前的尺码咨询，使用相同的意图
+                        const prevIntent = semanticMatch(prevMsg.content, rules);
+                        if (prevIntent) return prevIntent;
+                    }
+                }
+            }
+            
+            // 优先匹配当前消息
+            const currentMatch = semanticMatch(currentText, rules);
+            
+            // 检查上下文匹配
+            for (let i = currentIndex - 1; i >= Math.max(0, currentIndex - 3); i--) {
+                const prevMsg = messages[i];
+                if (prevMsg.role === 'buyer') {
+                    const prevMatch = semanticMatch(prevMsg.content, rules);
+                    if (prevMatch && prevMatch.level3) {
+                        // 如果当前消息没有匹配到更具体的意图，沿用之前的意图
+                        if (!currentMatch || !currentMatch.level3) {
+                            return prevMatch;
+                        }
+                        // 如果当前消息匹配到了不同的一级或二级，优先使用当前的（可能意图已变）
+                        if (currentMatch.level1 !== prevMatch.level1 || 
+                            (currentMatch.level2 && prevMatch.level2 && currentMatch.level2 !== prevMatch.level2)) {
+                            // 意图已变化，应该拆组
+                            return currentMatch;
+                        }
+                    }
+                }
+            }
+            
+            return currentMatch;
+        };
+        
+        // 按意图对话分组 - 将一个会话内的消息按用户意图分组
+        // 核心原则：按"用户具体诉求点"分组
+        // 两遍扫描：第一遍分析所有买家意图，第二遍按维度分组（含跨轮关联）
+        const groupMessagesByIntent = (messages) => {
+            if (!messages || messages.length === 0) return [];
+            
+            // ===== 第一遍：分析所有买家消息的意图 =====
+            const buyerIntentMap = new Map(); // index -> { intent, dimension }
+            messages.forEach((msg, index) => {
+                if (msg.role === 'buyer') {
+                    const intent = analyzeSingleMessage(msg.content);
+                    if (intent) {
+                        buyerIntentMap.set(index, {
+                            intent,
+                            dimension: getIntentDimensionKey(intent)
+                        });
+                    }
+                }
+            });
+            
+            // ===== 第二遍：按诉求维度分组 =====
+            const groups = [];
+            let currentGroup = null;
+            let currentDimension = null;
+            
+            // 用于跨轮关联：记录每个维度的最近买家消息索引
+            const dimensionLastBuyerIndex = new Map();
+            
+            messages.forEach((msg, index) => {
+                if (msg.role === 'buyer') {
+                    const bi = buyerIntentMap.get(index);
+                    const intent = bi ? bi.intent : null;
+                    const dimension = bi ? bi.dimension : null;
+                    
+                    // 更新维度最后出现位置
+                    if (dimension) {
+                        dimensionLastBuyerIndex.set(dimension, index);
+                    }
+                    
+                    // 判断是否开启新组
+                    let shouldStartNewGroup = false;
+                    
+                    if (!currentGroup) {
+                        shouldStartNewGroup = true;
+                    } else if (!dimension) {
+                        // 无法判断意图，如果文本看起来像寒暄或确认性消息则合并到当前组
+                        if (isGreetingOnly(msg.content) || isConfirmationMessage(msg.content)) {
+                            shouldStartNewGroup = false;
+                        } else {
+                            shouldStartNewGroup = true;
+                        }
+                    } else if (currentDimension && dimension !== currentDimension) {
+                        // 维度变化 → 新组（除非有强制合并规则）
+                        shouldStartNewGroup = !isForcedMerge(currentDimension, dimension, msg.content);
+                    } else if (currentDimension && dimension === currentDimension) {
+                        // 同一维度，检查是否是同一具体诉求的延续
+                        // 连续追问同一问题 → 合并
+                        shouldStartNewGroup = false;
+                    }
+                    
+                    if (shouldStartNewGroup) {
+                        if (currentGroup) {
+                            groups.push(currentGroup);
+                        }
+                        currentGroup = {
+                            groupId: groups.length + 1,
+                            buyerIntent: intent,
+                            messages: [msg],
+                            dimension: dimension
+                        };
+                        currentDimension = dimension;
+                    } else {
+                        // 加入当前组
+                        if (!currentGroup.buyerIntent && intent) {
+                            currentGroup.buyerIntent = intent;
+                            currentGroup.dimension = dimension;
+                        }
+                        currentGroup.messages.push(msg);
+                        currentDimension = dimension || currentDimension;
+                    }
+                } else {
+                    // 卖家消息：跨轮关联到对应的买家意图组
+                    let targetGroup = currentGroup;
+                    
+                    // 跨轮关联：检查卖家消息是否在回答之前的买家问题
+                    if (currentGroup && currentGroup.buyerIntent) {
+                        // 卖家消息可能在回答更早的买家问题
+                        // 检查是否匹配之前某个维度的关键词
+                        const matchedDim = findMatchingBuyerDimension(msg.content, buyerIntentMap, messages);
+                        if (matchedDim && matchedDim !== currentDimension) {
+                            // 找到了跨轮关联：查找该维度对应的组
+                            const earlierGroup = findGroupByDimension(groups, matchedDim);
+                            if (earlierGroup) {
+                                targetGroup = earlierGroup;
+                                currentDimension = matchedDim;
+                            }
+                        }
+                    }
+                    
+                    if (targetGroup) {
+                        targetGroup.messages.push(msg);
+                    } else {
+                        // 没有当前组（卖家主动发消息）
+                        const sellerIntent = analyzeSingleMessage(msg.content);
+                        currentGroup = {
+                            groupId: groups.length + 1,
+                            buyerIntent: sellerIntent,
+                            messages: [msg],
+                            dimension: sellerIntent ? getIntentDimensionKey(sellerIntent) : null
+                        };
+                        currentDimension = currentGroup.dimension;
+                        groups.push(currentGroup);
+                    }
+                }
+            });
+            
+            if (currentGroup) {
+                groups.push(currentGroup);
+            }
+            
+            // ===== 后处理：标记寒暄和无效对话 =====
+            groups.forEach(group => {
+                const hasBusinessIntent = group.buyerIntent && (
+                    group.buyerIntent.level1 || group.buyerIntent.level2 || group.buyerIntent.level3
+                );
+                
+                if (!hasBusinessIntent) {
+                    const buyerMessages = group.messages.filter(m => m.role === 'buyer');
+                    const sellerMessages = group.messages.filter(m => m.role === 'seller');
+                    
+                    if (buyerMessages.length > 0) {
+                        const allGreeting = buyerMessages.every(m => isGreetingOnly(m.content));
+                        if (allGreeting) {
+                            group.buyerIntent = {
+                                level1: '寒暄与低信息量交互',
+                                level2: '',
+                                level3: '',
+                                matchedKeyword: ''
+                            };
+                        }
+                    } else if (sellerMessages.length > 0 && buyerMessages.length === 0) {
+                        const allSellerGreeting = sellerMessages.every(m => isGreetingOnly(m.content));
+                        if (allSellerGreeting) {
+                            group.buyerIntent = {
+                                level1: '寒暄与低信息量交互',
+                                level2: '',
+                                level3: '',
+                                matchedKeyword: ''
+                            };
+                        }
+                    }
+                }
+                
+                // 标记无效对话
+                group.messages.forEach(msg => {
+                    if (isInvalidMessage(msg.content)) {
+                        msg.isInvalid = true;
+                    }
+                });
+            });
+            
+            return groups;
+        };
+        
+        // 获取意图的业务维度键（用于分组判断）
+        // 同一维度 = 同一具体诉求的大方向
+        const getIntentDimensionKey = (intent) => {
+            if (!intent) return null;
+            const l1 = intent.level1 || '';
+            const l2 = intent.level2 || '';
+            const l3 = intent.level3 || '';
+            
+            // 特殊处理：展示素材子类型区分
+            if (l3.includes('细节图') || l3.includes('logo') || l3.includes('特写')) return '细节图索取';
+            if (l3.includes('视频')) return '视频索取';
+            if (l3.includes('更多') && (l3.includes('图') || l3.includes('实拍'))) return '更多实物图索取';
+            if (l3.includes('实拍') || l3.includes('实物图') || l3.includes('图片') || l3.includes('要图')) return '实物图索取';
+            
+            // 尺码咨询（特殊合并）
+            if (l2.includes('尺码') || l2.includes('尺寸') || l3.includes('尺码') || l3.includes('码数')) return '尺码咨询';
+            
+            // 其他情况用 level2+level3 组合
+            return (l2 || l1) + '|' + l3;
+        };
+        
+        // 检查是否强制合并（同一具体诉求的延续）
+        // 根据用户规则：物流、售后默认拆组，只有确属同一事件链才合并
+        const isForcedMerge = (prevDim, currentDim, currentText) => {
+            if (!prevDim || !currentDim) return false;
+            
+            // ===== 强制合并规则（仅以下情况） =====
+            
+            // 1. 尺码咨询强制合并：前后都在讨论尺码相关
+            if (prevDim === '尺码咨询' && hasSizeKeywords(currentText)) return true;
+            
+            // 2. 同一售后事件链：仅当前后二级分类相同时才合并（如都是退款、都是换货）
+            const 售后SubTypes = ['退款申请', '换货处理', '质量问题', '错发漏发问题', '赔付诉求'];
+            const prev售后ST = 售后SubTypes.find(s => prevDim.includes(s));
+            const curr售后ST = 售后SubTypes.find(s => currentDim.includes(s));
+            if (prev售后ST && curr售后ST && prev售后ST === curr售后ST) return true;
+            
+            // 3. 同一物流事件链：仅当前后二级分类相同时才合并（如都是物流轨迹查询、都是发货进度查询）
+            const 物流SubTypes = ['物流轨迹查询', '发货进度查询', '物流异常咨询', '物流时效咨询', '配送方式咨询'];
+            const prev物流ST = 物流SubTypes.find(s => prevDim.includes(s));
+            const curr物流ST = 物流SubTypes.find(s => currentDim.includes(s));
+            if (prev物流ST && curr物流ST && prev物流ST === curr物流ST) return true;
+            
+            // 4. 同一商品可售性子类型合并
+            const 可售性子类型 = ['是否有货', '什么时候有货', '有什么货/款式', '是否仍可下单', '是否是链接上的商品'];
+            const prev可售 = 可售性子类型.find(s => prevDim.includes(s) || currentText.includes(s));
+            const curr可售 = 可售性子类型.find(s => currentDim.includes(s));
+            if (prev可售 && curr可售 && prev可售 === curr可售) return true;
+            
+            return false;
+        };
+        
+        // 查找卖家消息可能回应的买家维度
+        const findMatchingBuyerDimension = (sellerText, buyerIntentMap, messages) => {
+            if (!sellerText) return null;
+            const lowerText = sellerText.toLowerCase();
+            
+            // 按时间倒序检查最近的几个买家维度
+            const entries = Array.from(buyerIntentMap.entries()).reverse();
+            for (const [idx, bi] of entries) {
+                if (!bi.dimension) continue;
+                // 检查卖家消息中是否包含买家维度的关键词
+                const buyerMsg = messages[idx];
+                if (buyerMsg && buyerMsg.content) {
+                    const buyerTokens = buyerMsg.content.split(/[\s,，。！？、；：]+/).filter(t => t.length >= 2);
+                    const matchCount = buyerTokens.filter(t => lowerText.includes(t.toLowerCase())).length;
+                    if (matchCount >= 2) {
+                        return bi.dimension;
+                    }
+                }
+            }
+            return null;
+        };
+        
+        // 在已有组中查找指定维度的组
+        const findGroupByDimension = (groups, dimension) => {
+            for (let i = groups.length - 1; i >= 0; i--) {
+                if (groups[i].dimension === dimension) {
+                    return groups[i];
+                }
+            }
+            return null;
+        };
+        
+        // 获取对话组的显示意图名称（一级 → 二级 → 三级格式）
+        const getGroupIntentName = (group) => {
+            const intent = group.buyerIntent;
+            if (!intent) return '其他';
+            const parts = [];
+            if (intent.level1) parts.push(intent.level1);
+            if (intent.level2) parts.push(intent.level2);
+            if (intent.level3) parts.push(intent.level3);
+            return parts.join(' → ') || '其他';
+        };
+        
+        // 获取意图的完整分类字符串（用于导出）
+        const getIntentFullName = (group) => {
+            const intent = group.buyerIntent;
+            if (!intent) return { level1: '其他', level2: '', level3: '', fullName: '其他' };
+            return {
+                level1: intent.level1 || '',
+                level2: intent.level2 || '',
+                level3: intent.level3 || '',
+                fullName: getGroupIntentName(group)
+            };
+        };
+        
+        // URL检测正则：匹配 http/https/www 链接
+        const URL_REGEX = /(https?:\/\/[^\s<>"'，,。！？、；：（）()]+|www\.[^\s<>"'，,。！？、；：（）()]+)/gi;
+        
+        // 将消息文本中的URL渲染为可点击链接
+        const renderMessageContent = (content) => {
+            if (!content) return content;
+            
+            // 检查是否包含URL
+            const hasUrl = URL_REGEX.test(content);
+            URL_REGEX.lastIndex = 0; // 重置regex状态
+            
+            if (!hasUrl) return content;
+            
+            // 分割文本为普通文本和URL片段
+            const parts = [];
+            let lastIndex = 0;
+            let match;
+            URL_REGEX.lastIndex = 0;
+            
+            while ((match = URL_REGEX.exec(content)) !== null) {
+                // 添加匹配前的文本
+                if (match.index > lastIndex) {
+                    parts.push({ type: 'text', value: content.slice(lastIndex, match.index) });
+                }
+                // 添加URL链接
+                let url = match[0];
+                // 确保URL有协议前缀
+                if (url.startsWith('www.')) {
+                    url = 'https://' + url;
+                }
+                parts.push({ type: 'link', value: match[0], href: url });
+                lastIndex = match.index + match[0].length;
+            }
+            
+            // 添加剩余文本
+            if (lastIndex < content.length) {
+                parts.push({ type: 'text', value: content.slice(lastIndex) });
+            }
+            
+            return parts.map((part, index) => {
+                if (part.type === 'link') {
+                    return React.createElement('a', {
+                        key: index,
+                        href: part.href,
+                        target: '_blank',
+                        rel: 'noopener noreferrer',
+                        style: {
+                            color: 'inherit',
+                            textDecoration: 'underline',
+                            fontWeight: '600',
+                            cursor: 'pointer'
+                        },
+                        onClick: (e) => e.stopPropagation()
+                    }, part.value);
+                }
+                return part.value;
+            });
+        };
+        
+        // Chat Message Component
+        const ChatMessage = ({ message, groupIntent, onIntentChange, sessionId, groupIndex, msgIndex }) => {
+            const [isEditing, setIsEditing] = useState(false);
+            const [editValue, setEditValue] = useState('');
+            const isBuyer = message.role === 'buyer';
+            const roleLabel = isBuyer ? '买家' : '卖家';
+            const intentName = groupIntent ? getGroupIntentName({ buyerIntent: groupIntent }) : '';
+            
+            const handleEditStart = () => {
+                setEditValue(intentName);
+                setIsEditing(true);
+            };
+            
+            const handleEditSave = () => {
+                if (editValue.trim() && onIntentChange) {
+                    // 解析新的意图值（格式：一级 → 二级 → 三级）
+                    const parts = editValue.split(' → ').map(p => p.trim());
+                    const newIntent = {
+                        level1: parts[0] || '',
+                        level2: parts[1] || '',
+                        level3: parts[2] || '',
+                        fullName: editValue.trim()
+                    };
+                    onIntentChange(newIntent);
+                }
+                setIsEditing(false);
+            };
+            
+            const handleEditKeyDown = (e) => {
+                if (e.key === 'Enter') {
+                    handleEditSave();
+                } else if (e.key === 'Escape') {
+                    setIsEditing(false);
+                }
+            };
+            
+            return (
+                <div className={`message ${message.role}`}>
+                    <div className="message-role">{roleLabel}</div>
+                    <div className="message-bubble">{renderMessageContent(message.content)}</div>
+                    {/* 所有消息都显示意图标签 */}
+                    <div className="message-intent">
+                        {isEditing ? (
+                            <input
+                                type="text"
+                                className="intent-edit-input"
+                                value={editValue}
+                                onChange={(e) => setEditValue(e.target.value)}
+                                onBlur={handleEditSave}
+                                onKeyDown={handleEditKeyDown}
+                                autoFocus
+                            />
+                        ) : (
+                            <span 
+                                className={`message-intent-tag ${isBuyer ? 'editable' : ''}`} 
+                                onClick={isBuyer ? handleEditStart : undefined}
+                                title={isBuyer ? '点击修改意图' : '对应买家意图'}
+                            >
+                                {intentName || '未分类'}
+                            </span>
+                        )}
+                    </div>
+                    <div className="message-time">{message.time}</div>
+                </div>
+            );
+        };
+        
+        // 对话组分割线组件（可编辑）
+        const GroupDivider = ({ group, groupIndex, onIntentChange, sessionId }) => {
+            const [isEditing, setIsEditing] = useState(false);
+            const [editValue, setEditValue] = useState('');
+            const intentName = getGroupIntentName(group);
+            
+            const handleEditStart = (e) => {
+                e.stopPropagation();
+                setEditValue(intentName);
+                setIsEditing(true);
+            };
+            
+            const handleEditSave = () => {
+                if (editValue.trim() && onIntentChange) {
+                    const parts = editValue.split(' → ').map(p => p.trim());
+                    const newIntent = {
+                        level1: parts[0] || '',
+                        level2: parts[1] || '',
+                        level3: parts[2] || '',
+                        fullName: editValue.trim()
+                    };
+                    onIntentChange(newIntent);
+                }
+                setIsEditing(false);
+            };
+            
+            const handleEditKeyDown = (e) => {
+                if (e.key === 'Enter') {
+                    handleEditSave();
+                } else if (e.key === 'Escape') {
+                    setIsEditing(false);
+                }
+            };
+            
+            return (
+                <div className="group-divider">
+                    <span className="group-divider-number">第{groupIndex + 1}组</span>
+                    {isEditing ? (
+                        <input
+                            type="text"
+                            className="intent-edit-input group-edit"
+                            value={editValue}
+                            onChange={(e) => setEditValue(e.target.value)}
+                            onBlur={handleEditSave}
+                            onKeyDown={handleEditKeyDown}
+                            autoFocus
+                        />
+                    ) : (
+                        <span 
+                            className="group-divider-intent editable"
+                            onClick={handleEditStart}
+                            title="点击修改组名"
+                        >
+                            {intentName}
+                        </span>
+                    )}
+                </div>
+            );
+        };
+        
+        // Chat Panel Component
+        const ChatPanel = ({ conversation, sessionId, onIntentChange, intentOverrides }) => {
+            if (!sessionId) {
+                return (
+                    <div className="chat-panel">
+                        <div className="chat-empty">
+                            <ChatEmptyIcon />
+                            <p>请从左侧选择一个会话查看</p>
+                        </div>
+                    </div>
+                );
+            }
+            
+            // 将消息按意图分组
+            const groups = React.useMemo(() => 
+                groupMessagesByIntent(conversation?.messages || []),
+                [conversation?.messages, conversation?.sessionId, intentOverrides]
+            );
+            
+            // 获取组意图（优先使用覆盖值）
+            const getEffectiveIntent = (groupIndex, originalIntent) => {
+                const key = `${sessionId}_${groupIndex}`;
+                const override = intentOverrides?.[key];
+                return override || originalIntent;
+            };
+            
+            return (
+                <div className="chat-panel">
+                    <div className="chat-header">
+                        <div className="chat-header-icon">
+                            <MessageIcon />
+                        </div>
+                        <div>
+                            <h3>会话 {sessionId}</h3>
+                            <p>{groups.length} 个意图组 · {conversation?.messages?.length || 0} 条消息</p>
+                        </div>
+                    </div>
+                    <div className="chat-messages">
+                        {groups.map((group, groupIndex) => {
+                            const effectiveIntent = getEffectiveIntent(groupIndex, group.buyerIntent);
+                            return (
+                                <div key={group.groupId} className="intent-group">
+                                    <GroupDivider 
+                                        group={{...group, buyerIntent: effectiveIntent}} 
+                                        groupIndex={groupIndex} 
+                                        onIntentChange={onIntentChange ? (intent) => onIntentChange(sessionId, groupIndex, intent) : null}
+                                        sessionId={sessionId}
+                                    />
+                                    <div className="group-messages">
+                                        {group.messages.map((msg, msgIndex) => (
+                                            <ChatMessage 
+                                                key={msgIndex} 
+                                                message={msg} 
+                                                groupIntent={effectiveIntent}
+                                                onIntentChange={onIntentChange ? (intent) => onIntentChange(sessionId, groupIndex, intent) : null}
+                                                sessionId={sessionId}
+                                                groupIndex={groupIndex}
+                                                msgIndex={msgIndex}
+                                            />
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+        };
+        
+        // Error Display Component
+        const ErrorDisplay = ({ message, onDismiss }) => (
+            <div className="error-message">
+                <ErrorIcon />
+                <span>{message}</span>
+            </div>
+        );
+        
+        // Analysis Panel Component
+        const AnalysisPanel = ({ conversations, isOpen, onClose, intentOverrides }) => {
+            const [exampleFileName, setExampleFileName] = useState(customIntentRulesFileName);
+            const exampleInputRef = useRef(null);
+            
+            // 计算统计数据（按对话组统计，使用覆盖值）
+            const analysisResult = React.useMemo(() => {
+                const groupCount = {};  // 按三级分类统计组数
+                const level1Count = {}; // 按一级分类统计
+                const level2Count = {}; // 按二级分类统计
+                let totalGroups = 0;
+                
+                conversations.forEach(conv => {
+                    // 将消息按意图分组
+                    const groups = groupMessagesByIntent(conv.messages);
+                    
+                    groups.forEach((group, groupIndex) => {
+                        // 优先使用覆盖的意图
+                        const overrideKey = `${conv.sessionId}_${groupIndex}`;
+                        const override = intentOverrides?.[overrideKey];
+                        const intent = override || group.buyerIntent;
+                        
+                        if (!intent) return;
+                        
+                        const { level1, level2, level3 } = intent;
+                        // 获取完整组名
+                        let groupName;
+                        if (override?.fullName) {
+                            groupName = override.fullName;
+                        } else {
+                            const parts = [];
+                            if (level1) parts.push(level1);
+                            if (level2) parts.push(level2);
+                            if (level3) parts.push(level3);
+                            groupName = parts.join(' → ') || '其他';
+                        }
+                        
+                        // 统计三级分类（最具体的意图）
+                        groupCount[groupName] = (groupCount[groupName] || 0) + 1;
+                        
+                        // 统计一级分类
+                        if (level1) {
+                            level1Count[level1] = (level1Count[level1] || 0) + 1;
+                        }
+                        
+                        // 统计二级分类
+                        if (level2) {
+                            level2Count[level2] = (level2Count[level2] || 0) + 1;
+                        }
+                        
+                        totalGroups++;
+                    });
+                });
+                
+                return { groupCount, level1Count, level2Count, totalGroups };
+            }, [conversations, intentOverrides]);
+            
+            const { groupCount, level1Count, level2Count, totalGroups } = analysisResult;
+            
+            // 解析示例文件（支持用户的列格式）
+            const parseExampleFile = (file) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                        const sheetName = workbook.SheetNames[0];
+                        const sheet = workbook.Sheets[sheetName];
+                        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                        
+                        if (jsonData.length === 0) {
+                            alert('示例文件内容为空');
+                            return;
+                        }
+                        
+                        const columns = Object.keys(jsonData[0]);
+                        if (columns.length === 0) {
+                            alert('未找到任何列');
+                            return;
+                        }
+                        
+                        // 精确匹配列名
+                        const findCol = (exactNames) => {
+                            return columns.find(col => exactNames.includes(col.trim()));
+                        };
+                        
+                        // 模糊匹配列名
+                        const findColLike = (patterns) => {
+                            return columns.find(col =>
+                                patterns.some(p => col.toLowerCase().includes(p.toLowerCase()))
+                            );
+                        };
+                        
+                        // 查找各列（优先精确匹配，其次模糊匹配）
+                        const level1Col = findCol(['一级分类']) || findColLike(['一级', 'level1', 'l1']);
+                        const level2Col = findCol(['二级分类']) || findColLike(['二级', 'level2', 'l2']);
+                        const level3Col = findCol(['三级分类']) || findColLike(['三级', 'level3', 'l3']);
+                        const remarkCol = findCol(['备注']) || findColLike(['备注', 'remark', '说明']);
+                        
+                        // 查找关键词列（精确优先）
+                        const keywordsCol = findCol(['关键词']) || findColLike(['关键词', '关键字', 'keyword', 'words']);
+                        
+                        // 如果有分级列但没找到关键词列，使用备注列作为关键词
+                        let useRemarkAsKeywords = false;
+                        if (!keywordsCol && remarkCol) {
+                            useRemarkAsKeywords = true;
+                        }
+                        
+                        if (!level1Col) {
+                            alert('未找到"一级分类"列');
+                            return;
+                        }
+                        
+                        const rules = jsonData.map(row => {
+                            const level1 = String(row[level1Col] || '').trim();
+                            const level2 = level2Col ? String(row[level2Col] || '').trim() : '';
+                            const level3 = level3Col ? String(row[level3Col] || '').trim() : '';
+                            const remark = remarkCol ? String(row[remarkCol] || '').trim() : '';
+                            
+                            // 关键词处理：优先用关键词列，其次用备注列，最后用三级分类
+                            let keywordsStr = '';
+                            if (keywordsCol) {
+                                keywordsStr = String(row[keywordsCol] || '');
+                            } else if (remark) {
+                                keywordsStr = remark;
+                            } else if (level3) {
+                                // 如果三级分类有值，用三级分类作为关键词
+                                keywordsStr = level3;
+                            } else if (level2) {
+                                keywordsStr = level2;
+                            } else if (level1) {
+                                keywordsStr = level1;
+                            }
+                            
+                            // 分割关键词 - 使用更多分隔符以提取有用的子词
+                            const keywords = keywordsStr.split(/[,，、;；\n\r\s/\\]+/).map(k => k.trim()).filter(k => k.length >= 2);
+                            
+                            // 如果没有明确的分类，用一级分类作为默认值（但不重复填充）
+                            const finalLevel1 = level1 || '';
+                            const finalLevel2 = level2 || '';  // 保持为空，不自动填充
+                            const finalLevel3 = level3 || '';
+                            
+                            return {
+                                level1: finalLevel1,
+                                level2: finalLevel2,
+                                level3: finalLevel3,
+                                keywords: keywords.length > 0 ? keywords : (finalLevel1 ? [finalLevel1] : [])
+                            };
+                        }).filter(r => r.level1); // 只要有一级分类就保留
+                        
+                        // 验证规则是否有效
+                        if (rules.length === 0) {
+                            alert('未找到有效的意图规则，请确保一级分类列有数据');
+                            return;
+                        }
+                        
+                        // 统计规则分布
+                        const level3Rules = rules.filter(r => r.level3);
+                        const level2Rules = rules.filter(r => r.level2 && !r.level3);
+                        const level1OnlyRules = rules.filter(r => r.level1 && !r.level2 && !r.level3);
+                        const rulesWithKeywords = rules.filter(r => r.keywords && r.keywords.length > 0);
+                        
+                        // 显示加载信息帮助调试
+                        let debugInfo = `已加载 ${rules.length} 条意图规则\n`;
+                        debugInfo += `\n规则分布：`; 
+                        debugInfo += `\n- 完整三级分类: ${level3Rules.length} 条`;
+                        debugInfo += `\n- 二级分类: ${level2Rules.length} 条`;
+                        debugInfo += `\n- 仅一级分类: ${level1OnlyRules.length} 条`;
+                        debugInfo += `\n- 有关键词: ${rulesWithKeywords.length} 条`;
+                        
+                        if (rules.length > 0) {
+                            const firstRule = rules[0];
+                            debugInfo += `\n\n第一条规则示例：`; 
+                            debugInfo += `\n一级: ${firstRule.level1}`;
+                            debugInfo += `\n二级: ${firstRule.level2}`;
+                            debugInfo += `\n三级: ${firstRule.level3}`;
+                            debugInfo += `\n关键词: ${firstRule.keywords.join(', ')}`;
+                        }
+                        
+                        customIntentRules = rules;
+                        customIntentRulesFileName = file.name;
+                        setExampleFileName(file.name);
+                        // 保存到localStorage（同时保存规则和文件名）
+                        localStorage.setItem('custom-intent-rules', JSON.stringify(rules));
+                        localStorage.setItem('custom-intent-rules-filename', file.name);
+                        
+                        alert(debugInfo);
+                        
+                        // 刷新页面以应用新规则并重新分析
+                        window.location.reload();
+                        
+                    } catch (err) {
+                        alert('解析文件失败: ' + err.message);
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            };
+            
+            // 清除自定义规则
+            const clearExample = () => {
+                customIntentRules = null;
+                customIntentRulesFileName = '';
+                setExampleFileName('');
+                localStorage.removeItem('custom-intent-rules');
+                localStorage.removeItem('custom-intent-rules-filename');
+            };
+            
+            // 获取当前使用的规则（只使用自定义规则）
+            const getCurrentRulesFlat = () => {
+                return customIntentRules && customIntentRules.length > 0 ? customIntentRules : [];
+            };
+            
+            // 获取一级分类列表
+            const getLevel1Categories = () => {
+                const rules = getCurrentRulesFlat();
+                const categories = [];
+                const seen = new Set();
+                rules.forEach(rule => {
+                    if (rule.level1 && !seen.has(rule.level1)) {
+                        seen.add(rule.level1);
+                        categories.push(rule.level1);
+                    }
+                });
+                return categories;
+            };
+            
+            // 获取二级分类列表
+            const getLevel2Categories = (level1) => {
+                const rules = getCurrentRulesFlat();
+                const categories = [];
+                const seen = new Set();
+                rules.forEach(rule => {
+                    if (rule.level1 === level1 && rule.level2 && !seen.has(rule.level2)) {
+                        seen.add(rule.level2);
+                        categories.push(rule.level2);
+                    }
+                });
+                return categories;
+            };
+            
+            // 下载总表
+            const downloadSummary = () => {
+                const wb = XLSX.utils.book_new();
+                
+                // 三级分类统计sheet
+                const level3Data = Object.entries(groupCount).map(([name, count]) => ({
+                    '三级分类（用户具体诉求）': name,
+                    '组数': count,
+                    '占比': totalGroups > 0 ? `${((count / totalGroups) * 100).toFixed(1)}%` : '0%'
+                }));
+                level3Data.push({ '三级分类（用户具体诉求）': '合计', '组数': totalGroups, '占比': '100%' });
+                const ws1 = XLSX.utils.json_to_sheet(level3Data);
+                XLSX.utils.book_append_sheet(wb, ws1, '三级分类统计');
+                
+                // 二级分类统计sheet
+                const level2Data = Object.entries(level2Count).map(([name, count]) => ({
+                    '二级分类（方向/类型）': name,
+                    '组数': count,
+                    '占比': totalGroups > 0 ? `${((count / totalGroups) * 100).toFixed(1)}%` : '0%'
+                }));
+                level2Data.push({ '二级分类（方向/类型）': '合计', '组数': totalGroups, '占比': '100%' });
+                const ws2 = XLSX.utils.json_to_sheet(level2Data);
+                XLSX.utils.book_append_sheet(wb, ws2, '二级分类统计');
+                
+                // 一级分类统计sheet
+                const level1Data = Object.entries(level1Count).map(([name, count]) => ({
+                    '一级分类（最粗粒度）': name,
+                    '组数': count,
+                    '占比': totalGroups > 0 ? `${((count / totalGroups) * 100).toFixed(1)}%` : '0%'
+                }));
+                level1Data.push({ '一级分类（最粗粒度）': '合计', '组数': totalGroups, '占比': '100%' });
+                const ws3 = XLSX.utils.json_to_sheet(level1Data);
+                XLSX.utils.book_append_sheet(wb, ws3, '一级分类统计');
+                
+                XLSX.writeFile(wb, '意图分析总表.xlsx');
+            };
+            
+            // 下载分表（使用覆盖值）
+            const downloadSessionDetails = () => {
+                const wb = XLSX.utils.book_new();
+                
+                conversations.forEach(conv => {
+                    // 将消息按意图分组
+                    const groups = groupMessagesByIntent(conv.messages);
+                    
+                    const sessionData = [];
+                    groups.forEach((group, groupIndex) => {
+                        // 优先使用覆盖的意图
+                        const overrideKey = `${conv.sessionId}_${groupIndex}`;
+                        const override = intentOverrides?.[overrideKey];
+                        const intent = override || group.buyerIntent;
+                        
+                        let intentInfo;
+                        if (override?.fullName) {
+                            intentInfo = override;
+                        } else {
+                            intentInfo = getIntentFullName(group);
+                        }
+                        
+                        // 组内每条消息都标记相同的意图
+                        group.messages.forEach(msg => {
+                            sessionData.push({
+                                '会话ID': conv.sessionId,
+                                '意图组号': group.groupId,
+                                '意图（完整格式）': intentInfo.fullName,
+                                '一级分类': intentInfo.level1,
+                                '二级分类': intentInfo.level2,
+                                '三级分类': intentInfo.level3,
+                                '角色': msg.role === 'buyer' ? '买家' : '卖家',
+                                '消息内容': msg.content,
+                                '时间': msg.time
+                            });
+                        });
+                    });
+                    
+                    if (sessionData.length > 0) {
+                        const ws = XLSX.utils.json_to_sheet(sessionData);
+                        const sheetName = `会话${conv.sessionId}`.substring(0, 31);
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                    }
+                });
+                
+                XLSX.writeFile(wb, '意图分析分会话明细.xlsx');
+            };
+            
+            // 渲染规则列表（树形结构）
+            const renderRules = () => {
+                const rules = getCurrentRulesFlat();
+                const level1Categories = getLevel1Categories();
+                
+                // 过滤掉空的"其他"分类
+                const validCategories = level1Categories.filter(l1 => l1 && l1 !== '其他');
+                
+                if (validCategories.length === 0) {
+                    // 如果没有分级，显示所有规则为平铺列表
+                    return (
+                        <div className="analysis-rule-tree">
+                            {rules.filter(r => r.keywords).map((rule, idx) => (
+                                <div key={idx} className="analysis-rule-simple">
+                                    <span className="analysis-rule-name">{rule.level1 || rule.level2 || rule.level3 || '未分类'}</span>
+                                    <span className="analysis-rule-keywords">{rule.keywords.join(', ')}</span>
+                                </div>
+                            ))}
+                        </div>
+                    );
+                }
+                
+                return validCategories.map(l1 => {
+                    const level2Categories = getLevel2Categories(l1);
+                    return (
+                        <div key={l1} className="analysis-rule-tree">
+                            <div className="analysis-rule-level1">{l1}</div>
+                            {level2Categories.length > 0 ? level2Categories.map(l2 => {
+                                const level3Rules = rules.filter(r => r.level1 === l1 && r.level2 === l2);
+                                return (
+                                    <div key={l2} className="analysis-rule-level2">
+                                        <span className="analysis-rule-l2-label">{l2}</span>
+                                        {level3Rules.map((rule, idx) => (
+                                            <div key={idx} className="analysis-rule-level3">
+                                                <span className="analysis-rule-l3-name">{rule.level3 || '-'}</span>
+                                                <span className="analysis-rule-keywords">{rule.keywords.join(', ')}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                );
+                            }) : rules.filter(r => r.level1 === l1).map((rule, idx) => (
+                                <div key={idx} className="analysis-rule-simple">
+                                    <span className="analysis-rule-keywords">{rule.keywords.join(', ')}</span>
+                                </div>
+                            ))}
+                        </div>
+                    );
+                });
+            };
+            
+            return (
+                <>
+                    <div className={`analysis-overlay ${isOpen ? 'open' : ''}`} onClick={onClose} />
+                    <div className={`analysis-panel ${isOpen ? 'open' : ''}`}>
+                        <div className="analysis-header">
+                            <h3><ChartIcon /> 意图分析</h3>
+                            <button className="analysis-close" onClick={onClose}>
+                                <CloseIcon />
+                            </button>
+                        </div>
+                        <div className="analysis-content">
+                            {/* 意图模板上传区域 */}
+                            <div className="analysis-example-section">
+                                <div className="analysis-example-header">
+                                    <div className="analysis-example-title">
+                                        <TemplateIcon /> 意图分类模板
+                                    </div>
+                                    <div className="analysis-example-upload">
+                                        <button 
+                                            className={`analysis-example-btn ${customIntentRules ? 'active' : ''}`}
+                                            onClick={() => exampleInputRef.current?.click()}
+                                        >
+                                            <UploadIcon /> {customIntentRules ? '更换' : '上传'}
+                                        </button>
+                                        {customIntentRules && (
+                                            <button className="analysis-example-btn" onClick={clearExample}>
+                                                默认
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className={`analysis-example-status ${customIntentRules ? 'active' : ''}`}>
+                                    {customIntentRules ? `已加载: ${exampleFileName} (${customIntentRules.length}条规则)` : '未加载模板'}
+                                </div>
+                                <input 
+                                    type="file"
+                                    ref={exampleInputRef}
+                                    style={{ display: 'none' }}
+                                    accept=".xlsx,.xls,.csv"
+                                    onChange={(e) => {
+                                        const file = e.target.files[0];
+                                        if (file) parseExampleFile(file);
+                                        e.target.value = '';
+                                    }}
+                                />
+                                <div className="analysis-example-rules">
+                                    {renderRules()}
+                                </div>
+                            </div>
+                            
+                            {conversations.length === 0 ? (
+                                <div className="analysis-empty">
+                                    <ChartIcon />
+                                    <p>暂无数据</p>
+                                    <p style={{ fontSize: '12px', marginTop: '8px' }}>请先上传Excel文件</p>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="analysis-section">
+                                        <div className="analysis-section-title">
+                                            <ChartIcon /> 统计概览
+                                        </div>
+                                        <div className="analysis-stats">
+                                            <div className="analysis-stat-card">
+                                                <div className="label">意图组总数</div>
+                                                <div className="value">{totalGroups}</div>
+                                            </div>
+                                            <div className="analysis-stat-card">
+                                                <div className="label">会话总数</div>
+                                                <div className="value">{conversations.length}</div>
+                                            </div>
+                                            <div className="analysis-stat-card">
+                                                <div className="label">一级分类</div>
+                                                <div className="value">{Object.keys(level1Count).length}</div>
+                                            </div>
+                                            <div className="analysis-stat-card">
+                                                <div className="label">二级分类</div>
+                                                <div className="value">{Object.keys(level2Count).length}</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="analysis-section">
+                                        <div className="analysis-section-title">
+                                            <ChartIcon /> 三级分类分布（用户最具体诉求）
+                                        </div>
+                                        <div className="analysis-intent-list">
+                                            {Object.entries(groupCount)
+                                                .sort((a, b) => b[1] - a[1])
+                                                .map(([name, count]) => (
+                                                    <div key={`group-${name}`} className="analysis-intent-item">
+                                                        <span className="name">{name}</span>
+                                                        <span className="count">{count}</span>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="analysis-section">
+                                        <div className="analysis-section-title">
+                                            <ChartIcon /> 一级分类分布（最粗粒度）
+                                        </div>
+                                        <div className="analysis-intent-list">
+                                            {Object.entries(level1Count)
+                                                .sort((a, b) => b[1] - a[1])
+                                                .map(([name, count]) => (
+                                                    <div key={`level1-${name}`} className="analysis-intent-item">
+                                                        <span className="name">{name}</span>
+                                                        <span className="count">{count}</span>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="analysis-section">
+                                        <div className="analysis-section-title">
+                                            <DownloadIcon /> 导出数据
+                                        </div>
+                                        <div className="analysis-downloads">
+                                            <button className="analysis-download-btn" onClick={downloadSummary}>
+                                                <FileIcon /> 下载总表
+                                            </button>
+                                            <button className="analysis-download-btn" onClick={downloadSessionDetails}>
+                                                <FileIcon /> 下载分表
+                                            </button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </>
+            );
+        };
+        
+        // Main App Component
+        const App = () => {
+            const [isLoading, setIsLoading] = useState(false);
+            const [conversations, setConversations] = useState([]);
+            const [selectedSessionId, setSelectedSessionId] = useState(null);
+            const [error, setError] = useState(null);
+            const [history, setHistory] = useState([]);
+            const [historyOpen, setHistoryOpen] = useState(false);
+            const [analysisOpen, setAnalysisOpen] = useState(false);
+            const [currentFileName, setCurrentFileName] = useState('');
+            // 意图覆盖/修改 state: { [key: string]: { level1, level2, level3, fullName } }
+            // key格式: "sessionId_groupIndex" 或 "sessionId_msgIndex"
+            const [intentOverrides, setIntentOverrides] = useState({});
+            // 全局已使用的组名集合
+            const [usedGroupNames, setUsedGroupNames] = useState(new Set());
+            const fileInputRef = useRef(null);
+            
+            // 从localStorage加载历史记录和意图覆盖
+            useEffect(() => {
+                try {
+                    const savedHistory = localStorage.getItem('excel-chat-history');
+                    if (savedHistory) {
+                        setHistory(JSON.parse(savedHistory));
+                    }
+                    const savedOverrides = localStorage.getItem('intent-overrides');
+                    if (savedOverrides) {
+                        const parsed = JSON.parse(savedOverrides);
+                        setIntentOverrides(parsed);
+                        // 重建已使用的组名集合
+                        const names = new Set();
+                        Object.values(parsed).forEach(v => {
+                            if (v.fullName) names.add(v.fullName);
+                        });
+                        setUsedGroupNames(names);
+                    }
+                    // 加载保存的意图规则
+                    const savedRules = localStorage.getItem('custom-intent-rules');
+                    if (savedRules) {
+                        customIntentRules = JSON.parse(savedRules);
+                    }
+                } catch (e) {
+                    console.warn('加载数据失败');
+                }
+            }, []);
+            
+            // 保存到localStorage
+            const saveToHistory = (fileName, conversationList) => {
+                try {
+                    const historyItem = {
+                        id: Date.now(),
+                        fileName: fileName,
+                        data: conversationList,
+                        savedAt: new Date().toLocaleString('zh-CN')
+                    };
+                    const newHistory = [historyItem, ...history].slice(0, 20); // 最多保存20条
+                    setHistory(newHistory);
+                    localStorage.setItem('excel-chat-history', JSON.stringify(newHistory));
+                } catch (e) {
+                    console.warn('保存历史记录失败，可能超出存储空间');
+                }
+            };
+            
+            // 删除历史记录
+            const deleteHistoryItem = (id, e) => {
+                e.stopPropagation();
+                const newHistory = history.filter(item => item.id !== id);
+                setHistory(newHistory);
+                localStorage.setItem('excel-chat-history', JSON.stringify(newHistory));
+            };
+            
+            // 加载历史记录
+            const loadFromHistory = (historyItem) => {
+                setConversations(historyItem.data);
+                setSelectedSessionId(historyItem.data[0]?.sessionId || null);
+                setCurrentFileName(historyItem.fileName);
+                setHistoryOpen(false);
+            };
+            
+            // 更新组意图（修改组名）
+            const updateGroupIntent = (sessionId, groupIndex, newIntent) => {
+                const key = `${sessionId}_${groupIndex}`;
+                
+                // 确保组名唯一：如果名称已存在，添加数字后缀
+                let finalIntent = { ...newIntent };
+                if (newIntent.fullName) {
+                    let uniqueName = newIntent.fullName;
+                    let suffix = 1;
+                    
+                    // 如果当前编辑的就是带后缀的名称，从基础名开始检查
+                    const baseMatch = newIntent.fullName.match(/^(.+)_(\d+)$/);
+                    const baseName = baseMatch ? baseMatch[1] : newIntent.fullName;
+                    
+                    while (usedGroupNames.has(uniqueName)) {
+                        uniqueName = `${baseName}_${suffix}`;
+                        suffix++;
+                    }
+                    
+                    if (uniqueName !== newIntent.fullName) {
+                        // 名称重复，生成唯一的
+                        const parts = newIntent.fullName.split(' → ');
+                        // 保持三级结构，但用唯一的fullName
+                        finalIntent = {
+                            level1: parts[0] || '',
+                            level2: parts[1] || '',
+                            level3: parts[2] || '',
+                            fullName: uniqueName
+                        };
+                    }
+                }
+                
+                setIntentOverrides(prev => {
+                    const updated = { ...prev, [key]: finalIntent };
+                    // 保存到localStorage
+                    localStorage.setItem('intent-overrides', JSON.stringify(updated));
+                    return updated;
+                });
+                
+                // 更新已使用组名集合
+                if (finalIntent.fullName) {
+                    setUsedGroupNames(prev => new Set([...prev, finalIntent.fullName]));
+                }
+            };
+            
+            // 获取组意图（优先使用覆盖值）
+            const getGroupIntent = (sessionId, groupIndex, originalIntent) => {
+                const key = `${sessionId}_${groupIndex}`;
+                return intentOverrides[key] || originalIntent;
+            };
+            
+            // 解析Excel文件
+            const parseExcel = (file, fileName) => {
+                setIsLoading(true);
+                setError(null);
+                setCurrentFileName(fileName);
+                
+                const reader = new FileReader();
+                
+                reader.onload = (e) => {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                        
+                        // 获取第一个工作表
+                        const sheetName = workbook.SheetNames[0];
+                        const sheet = workbook.Sheets[sheetName];
+                        
+                        // 转换为JSON
+                        const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                        
+                        if (jsonData.length === 0) {
+                            throw new Error('Excel文件内容为空');
+                        }
+                        
+                        // 获取列名（不区分大小写匹配）
+                        const columns = Object.keys(jsonData[0]);
+                        const findColumn = (keywords) => {
+                            return columns.find(col => 
+                                keywords.some(kw => col.toLowerCase().includes(kw.toLowerCase()))
+                            );
+                        };
+                        
+                        const sessionIdCol = findColumn(['会话ID', 'session', '会话', 'id']);
+                        const roleCol = findColumn(['角色', 'role', '买卖', '买家', '卖家']);
+                        const timeCol = findColumn(['时间', 'time', '日期', 'datetime']);
+                        const contentCol = findColumn(['内容', 'content', '消息', 'message', 'text']);
+                        
+                        if (!sessionIdCol) {
+                            throw new Error('未找到会话ID列，请确保Excel包含"会话ID"或"session"列');
+                        }
+                        if (!roleCol) {
+                            throw new Error('未找到角色列，请确保Excel包含"角色"、"buyer"或"seller"列');
+                        }
+                        if (!contentCol) {
+                            throw new Error('未找到内容列，请确保Excel包含"内容"或"content"列');
+                        }
+                        
+                        // 解析消息
+                        const messages = jsonData.map(row => {
+                            const roleValue = String(row[roleCol] || '').toLowerCase();
+                            let role = 'buyer';
+                            if (roleValue.includes('seller') || roleValue.includes('卖')) {
+                                role = 'seller';
+                            }
+                            
+                            let time = row[timeCol] || '';
+                            if (time instanceof Date) {
+                                time = time.toLocaleString('zh-CN');
+                            } else if (typeof time === 'number') {
+                                // 处理Excel日期序列号
+                                const date = new Date((time - 25569) * 86400 * 1000);
+                                time = date.toLocaleString('zh-CN');
+                            }
+                            
+                            return {
+                                sessionId: String(row[sessionIdCol] || '').trim(),
+                                role: role,
+                                time: String(time).trim(),
+                                content: String(row[contentCol] || '').trim()
+                            };
+                        }).filter(msg => msg.content && msg.sessionId);
+                        
+                        if (messages.length === 0) {
+                            throw new Error('未找到有效的消息数据');
+                        }
+                        
+                        // 按会话ID分组
+                        const grouped = messages.reduce((acc, msg) => {
+                            if (!acc[msg.sessionId]) {
+                                acc[msg.sessionId] = {
+                                    sessionId: msg.sessionId,
+                                    messages: []
+                                };
+                            }
+                            acc[msg.sessionId].messages.push(msg);
+                            return acc;
+                        }, {});
+                        
+                        const conversationList = Object.values(grouped);
+                        
+                        // 按时间排序消息
+                        conversationList.forEach(conv => {
+                            conv.messages.sort((a, b) => {
+                                const timeA = new Date(a.time) || new Date(a.time.replace(/\//g, '-'));
+                                const timeB = new Date(b.time) || new Date(b.time.replace(/\//g, '-'));
+                                if (isNaN(timeA) || isNaN(timeB)) return 0;
+                                return timeA - timeB;
+                            });
+                        });
+                        
+                        setConversations(conversationList);
+                        setSelectedSessionId(conversationList[0]?.sessionId || null);
+                        
+                        // 保存到历史记录
+                        saveToHistory(fileName, conversationList);
+                        
+                        setIsLoading(false);
+                        
+                    } catch (err) {
+                        setError(err.message || '解析Excel文件失败');
+                        setIsLoading(false);
+                    }
+                };
+                
+                reader.onerror = () => {
+                    setError('读取文件失败，请重试');
+                    setIsLoading(false);
+                };
+                
+                reader.readAsArrayBuffer(file);
+            };
+            
+            const handleFileSelect = (file) => {
+                // 检查文件大小（限制10MB）
+                if (file.size > 10 * 1024 * 1024) {
+                    setError('文件大小超过10MB限制，请选择较小的文件');
+                    return;
+                }
+                
+                // 检查文件类型
+                const ext = file.name.toLowerCase().split('.').pop();
+                if (!['xlsx', 'xls'].includes(ext)) {
+                    setError('只支持 .xlsx 和 .xls 格式的Excel文件');
+                    return;
+                }
+                
+                parseExcel(file, file.name);
+                setHistoryOpen(false);
+            };
+            
+            const handleNewUpload = () => {
+                fileInputRef.current?.click();
+            };
+            
+            const selectedConversation = React.useMemo(() => 
+                conversations.find(c => c.sessionId === selectedSessionId),
+                [conversations, selectedSessionId]
+            );
+            
+            return (
+                <div className="app">
+                    <Header />
+                    
+                    {error && <ErrorDisplay message={error} onDismiss={() => setError(null)} />}
+                    
+                    <input 
+                        type="file" 
+                        ref={fileInputRef}
+                        style={{ display: 'none' }}
+                        accept=".xlsx,.xls"
+                        onChange={(e) => {
+                            const file = e.target.files[0];
+                            if (file) handleFileSelect(file);
+                            e.target.value = '';
+                        }}
+                    />
+                    
+                    {conversations.length === 0 ? (
+                        <UploadZone onFileSelect={handleFileSelect} isLoading={isLoading} />
+                    ) : (
+                        <div className="main-layout">
+                            <ConversationList 
+                                conversations={conversations}
+                                selectedId={selectedSessionId}
+                                onSelect={setSelectedSessionId}
+                            />
+                            <ChatPanel 
+                                conversation={selectedConversation}
+                                sessionId={selectedSessionId}
+                                fileName={currentFileName}
+                                onIntentChange={updateGroupIntent}
+                                intentOverrides={intentOverrides}
+                            />
+                        </div>
+                    )}
+                    
+                    {/* 历史记录按钮 */}
+                    <button 
+                        className="history-trigger"
+                        onClick={() => setHistoryOpen(true)}
+                    >
+                        <HistoryIcon />
+                        {history.length > 0 && <span className="badge">{history.length}</span>}
+                    </button>
+                    
+                    {/* 测试按钮 */}
+                    <button 
+                        className="test-trigger"
+                        onClick={() => {
+                            const result = testHasIntentOverlap();
+                            alert(`测试完成: ${result.passed}/${result.total} 通过`);
+                        }}
+                        title="测试 hasIntentOverlap 函数"
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+                        </svg>
+                    </button>
+                    
+                    {/* 历史记录面板 */}
+                    <div className={`history-overlay ${historyOpen ? 'open' : ''}`} onClick={() => setHistoryOpen(false)} />
+                    <div className={`history-panel ${historyOpen ? 'open' : ''}`}>
+                        <div className="history-header">
+                            <h3><HistoryIcon /> 历史记录</h3>
+                            <button className="history-close" onClick={() => setHistoryOpen(false)}>
+                                <CloseIcon />
+                            </button>
+                        </div>
+                        <div className="history-content">
+                            {history.length === 0 ? (
+                                <div className="history-empty">
+                                    <FolderIcon />
+                                    <p>暂无历史记录</p>
+                                    <p style={{ fontSize: '12px', marginTop: '8px' }}>上传的文件会自动保存在此处</p>
+                                </div>
+                            ) : (
+                                history.map(item => (
+                                    <div 
+                                        key={item.id} 
+                                        className="history-item"
+                                        onClick={() => loadFromHistory(item)}
+                                    >
+                                        <div className="history-item-header">
+                                            <div className="history-item-name">{item.fileName}</div>
+                                            <button 
+                                                className="history-item-delete"
+                                                onClick={(e) => deleteHistoryItem(item.id, e)}
+                                            >
+                                                <TrashIcon />
+                                            </button>
+                                        </div>
+                                        <div className="history-item-meta">
+                                            <span>{item.data.length} 个会话</span>
+                                            <span>{item.savedAt}</span>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                        <div className="history-actions">
+                            <button className="history-upload-btn" onClick={handleNewUpload}>
+                                <UploadIcon /> 上传新文件
+                            </button>
+                        </div>
+                    </div>
+                    
+                    {/* 意图分析按钮 */}
+                    <button 
+                        className="analysis-trigger"
+                        onClick={() => setAnalysisOpen(true)}
+                    >
+                        <ChartIcon />
+                    </button>
+                    
+                    {/* 意图分析面板 */}
+                    <AnalysisPanel 
+                        conversations={conversations}
+                        isOpen={analysisOpen}
+                        onClose={() => setAnalysisOpen(false)}
+                        intentOverrides={intentOverrides}
+                    />
+                </div>
+            );
+        };
+        
+        // Render App
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
